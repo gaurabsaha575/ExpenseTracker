@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/spendwise}
+    username: ${SPRING_DATASOURCE_USERNAME:spendwise}
+    password: ${SPRING_DATASOURCE_PASSWORD:spendwise_dev_password}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+logging:
+  level:
+    com.spendwise: INFO
+    org.springframework.security: WARN

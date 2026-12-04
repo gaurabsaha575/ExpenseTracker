@@ -1,0 +1,27 @@
+# Compiled & Build Output
+target/
+dist/
+build/
+out/
+
+# Node & Frontend
+node_modules/
+.vite/
+*.local
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs & Test Coverage
+*.log
+coverage/
+*.exec

@@ -1,0 +1,64 @@
+{
+  "info": {
+    "name": "SpendWise API v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Postman collection for SpendWise — Student Expenditure Tracker"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/api/v1" },
+    { "key": "accessToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth - Login (Demo)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"demo@spendwise.com\",\n  \"password\": \"Demo@1234\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Dashboard - Current Month",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/analytics/dashboard?month=12&year=2026"
+      }
+    },
+    {
+      "name": "Expenses - List Filtered",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/expenses?page=0&size=15&sort=expenseDate,desc"
+      }
+    },
+    {
+      "name": "Expenses - Create",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/expenses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"categoryId\": 1,\n  \"title\": \"Library Coffee\",\n  \"amount\": 180.00,\n  \"expenseDate\": \"2026-12-03\",\n  \"paymentMethod\": \"UPI\",\n  \"notes\": \"Study session\",\n  \"receiptTag\": \"CAFE-01\",\n  \"recurring\": false\n}"
+        }
+      }
+    },
+    {
+      "name": "Budgets - List Monthly",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/budgets?month=12&year=2026"
+      }
+    }
+  ]
+}
