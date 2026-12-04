@@ -220,11 +220,23 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     private AssistantCommandResponse handleExpenseCommand(Long userId, String lang, String rawText, String lower, BigDecimal amount) {
         List<CategoryResponse> categories = categoryService.getAllCategories(userId);
         CategoryResponse category = matchCategory(lower, categories);
-        if (category == null && !categories.isEmpty()) {
-            category = categories.stream()
-                    .filter(c -> c.name().equalsIgnoreCase("Others"))
-                    .findFirst()
-                    .orElse(categories.get(0));
+        LocalDate date = containsAny(lower, "yesterday", "कल") ? LocalDate.now().minusDays(1) : LocalDate.now();
+        boolean recurring = containsAny(lower, "monthly", "weekly", "yearly", "recurring", "every month");
+        String title = extractExpenseTitle(rawText, category != null ? category.name() : "General");
+
+        if (category == null) {
+            if (!title.equalsIgnoreCase("General") && !title.equalsIgnoreCase("General Expense") && title.split("\\s+").length <= 2) {
+                String catName = title.length() > 60 ? title.substring(0, 60) : title;
+                category = categories.stream()
+                        .filter(c -> c.name().equalsIgnoreCase(catName))
+                        .findFirst()
+                        .orElseGet(() -> categoryService.createCategory(userId, new CategoryRequest(catName, "#8B5CF6", "Tag")));
+            } else if (!categories.isEmpty()) {
+                category = categories.stream()
+                        .filter(c -> c.name().equalsIgnoreCase("Others"))
+                        .findFirst()
+                        .orElse(categories.get(0));
+            }
         }
         if (category == null) {
             String msg = "No categories found. Please create a category first.";
@@ -232,9 +244,6 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         }
 
         PaymentMethod paymentMethod = detectPaymentMethod(lower);
-        LocalDate date = containsAny(lower, "yesterday", "कल") ? LocalDate.now().minusDays(1) : LocalDate.now();
-        boolean recurring = containsAny(lower, "monthly", "weekly", "yearly", "recurring", "every month");
-        String title = extractExpenseTitle(rawText, category.name());
 
         ExpenseResponse saved = expenseService.createExpense(
                 userId,
@@ -318,22 +327,22 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     private CategoryResponse matchCategory(String lower, List<CategoryResponse> categories) {
         for (CategoryResponse c : categories) {
-            if (lower.contains(c.name().toLowerCase(Locale.ROOT))) {
+            if (containsWord(lower, c.name().toLowerCase(Locale.ROOT))) {
                 return c;
             }
         }
         Map<String, List<String>> keywords = Map.of(
-                "Food", List.of("food", "lunch", "dinner", "breakfast", "snack", "coffee", "tea", "chai", "zomato", "swiggy", "restaurant", "pizza", "biryani", "groceries", "canteen", "mess", "खाना", "चाय", "कॉफी", "नाश्ता", "ಆಹಾರ", "உணவு", "భోజనం"),
+                "Food", List.of("food", "lunch", "dinner", "breakfast", "snack", "snacks", "coffee", "tea", "chai", "zomato", "swiggy", "restaurant", "pizza", "biryani", "groceries", "canteen", "mess", "खाना", "चाय", "कॉफी", "नाश्ता", "ಆಹಾರ", "உணவு", "భోజనం"),
                 "Travel", List.of("travel", "bus", "train", "metro", "auto", "cab", "uber", "ola", "rapido", "flight", "petrol", "fuel", "ticket", "यात्रा", "बस", "ऑटो", "ಪ್ರಯಾಣ", "பயணம்", "ప్రయాణం"),
-                "Books", List.of("book", "books", "stationery", "pen", "notebook", "course", "udemy", "xerox", "print", "किताब", "ಪುಸ್ತಕ", "புத்தகம்", "పుస్తకం"),
+                "Books", List.of("book", "books", "stationery", "pen", "pens", "notebook", "notebooks", "course", "udemy", "xerox", "print", "textbook", "किताब", "ಪುಸ್ತಕ", "புத்தகம்", "పుస్తకం"),
                 "Rent", List.of("rent", "hostel", "pg", "room", "electricity", "wifi", "water", "किराया", "ಬಾಡಿಗೆ", "வாடகை", "అద్దె"),
-                "Entertainment", List.of("movie", "netflix", "spotify", "game", "party", "outing", "concert", "cinema", "मूवी", "ಸಿನಿமா", "திரைப்படம்", "సినిమా"),
+                "Entertainment", List.of("movie", "movies", "netflix", "spotify", "game", "games", "party", "outing", "concert", "cinema", "मूवी", "ಸಿನಿமா", "திரைப்படம்", "సినిమా"),
                 "Fees", List.of("fee", "fees", "tuition", "exam", "college", "semester", "registration", "फीस", "ಶುಲ್ಕ", "கட்டணம்", "ఫీజు"),
-                "Health", List.of("medicine", "doctor", "pharmacy", "hospital", "gym", "clinic", "health", "दवाई", "ಆರೋಗ್ಯ", "மருத்துவம்", "ఆరోగ్యం")
+                "Health", List.of("medicine", "medicines", "doctor", "pharmacy", "hospital", "gym", "clinic", "health", "दवाई", "ಆರೋಗ್ಯ", "மருத்துவம்", "ఆరోగ్యం")
         );
 
         for (Map.Entry<String, List<String>> entry : keywords.entrySet()) {
-            if (entry.getValue().stream().anyMatch(lower::contains)) {
+            if (entry.getValue().stream().anyMatch(kw -> containsWord(lower, kw))) {
                 Optional<CategoryResponse> found = categories.stream()
                         .filter(c -> c.name().equalsIgnoreCase(entry.getKey()))
                         .findFirst();
@@ -343,6 +352,17 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             }
         }
         return null;
+    }
+
+    private boolean containsWord(String text, String keyword) {
+        if (keyword == null || keyword.isEmpty()) return false;
+        boolean ascii = keyword.chars().allMatch(c -> c < 128);
+        if (!ascii) {
+            return text.contains(keyword);
+        }
+        return Pattern.compile("(?i)(?:^|[^a-z0-9])" + Pattern.quote(keyword) + "(?:$|[^a-z0-9])")
+                .matcher(text)
+                .find();
     }
 
     private PaymentMethod detectPaymentMethod(String lower) {
@@ -355,7 +375,8 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     private String extractExpenseTitle(String rawText, String fallbackCategory) {
         String cleaned = rawText
                 .replaceAll("(?i)(?:₹|rs\\.?|inr)?\\s*\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?", " ")
-                .replaceAll("(?i)\\b(?:add|spent|spend|paid|pay|bought|buy|expense|rupees|rupee|bucks|on|for|via|by|through|using|upi|gpay|phonepe|paytm|card|cash|bank|transfer|today|yesterday|please|bro|i|my|me|the|a|an|in|at|to)\\b", " ")
+                .replaceAll("(?i)\\b(?:i've|i'm|i'll|we've|have|has|had|just|add|spent|spend|spen|paid|pay|bought|buy|expense|rupees|rupee|bucks|on|for|via|by|through|using|upi|gpay|phonepe|paytm|card|cash|bank|transfer|today|yesterday|please|bro|i|my|me|the|a|an|in|at|to)\\b", " ")
+                .replaceAll("[.,!?;:\"'₹]+", " ")
                 .replaceAll("\\s+", " ")
                 .trim();
         if (cleaned.length() >= 2 && cleaned.length() <= 60) {

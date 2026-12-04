@@ -23,6 +23,7 @@ import {
   LANG_STORAGE_KEY,
   SpeechRecognitionHandle,
   VOICE_LANGUAGES,
+  initVoices,
   isSpeechRecognitionSupported,
   speakText,
   startSpeechRecognition,
@@ -68,16 +69,15 @@ export function AiVoiceAssistant() {
 
   // Ensure browser voices are loaded early
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.getVoices();
-    }
+    initVoices();
   }, []);
 
-  const { data: briefing, refetch: refetchBriefing } = useQuery({
+  const { data: briefing, isError: isBriefingError, refetch: refetchBriefing } = useQuery({
     queryKey: ['assistant-briefing', lang],
     queryFn: () => assistantApi.briefing(lang),
     enabled: Boolean(user && user.onboardingCompleted),
     staleTime: 60_000,
+    retry: false,
   });
 
   const speak = useCallback(
@@ -94,6 +94,23 @@ export function AiVoiceAssistant() {
 
   // Add initial briefing message and auto-speak on app open
   useEffect(() => {
+    if (isBriefingError) {
+      setMessages((prev) => {
+        if (prev.length === 0) {
+          return [
+            {
+              id: 'briefing-error',
+              sender: 'ai',
+              text: 'AI Assistant backend endpoint is not reachable yet. Please restart your backend server (mvn spring-boot:run) so the new /api/v1/assistant endpoints load.',
+              isAlert: true,
+            },
+          ];
+        }
+        return prev;
+      });
+      return;
+    }
+
     if (!briefing) return;
 
     setMessages((prev) => {
@@ -123,7 +140,7 @@ export function AiVoiceAssistant() {
         setPendingAutoBriefing(true);
       }
     }
-  }, [briefing, autoSpeak, lang, speak]);
+  }, [briefing, isBriefingError, autoSpeak, lang, speak]);
 
   // If browser blocked autoplay speech on first load, speak on first user interaction
   useEffect(() => {
@@ -223,13 +240,20 @@ export function AiVoiceAssistant() {
         if (autoSpeak) {
           speak(res.spokenText, lang);
         }
-      } catch {
-        const errMsg = 'Sorry, I could not process that request. Please try again.';
+      } catch (err: unknown) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        const errMsg =
+          status === 404
+            ? 'AI endpoint not found (404). Please restart your backend server (mvn spring-boot:run) to load the new AI Assistant API.'
+            : 'Sorry, I could not process that request. Please check that the backend server is running.';
         setMessages((prev) => [
           ...prev,
           { id: `err-${Date.now()}`, sender: 'ai', text: errMsg, isAlert: true },
         ]);
         toast.error(errMsg);
+        if (autoSpeak) {
+          speak(errMsg, lang);
+        }
       } finally {
         setIsProcessing(false);
       }

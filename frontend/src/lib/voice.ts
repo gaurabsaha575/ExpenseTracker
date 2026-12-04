@@ -51,10 +51,27 @@ const MALE_VOICE_HINTS = [
   'male',
 ];
 
+let cachedVoices: SpeechSynthesisVoice[] = [];
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+let speakTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function initVoices(): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  const load = () => {
+    const list = window.speechSynthesis.getVoices();
+    if (list.length > 0) {
+      cachedVoices = list;
+    }
+  };
+  load();
+  window.speechSynthesis.onvoiceschanged = load;
+}
+
 export function selectIndianFemaleVoice(lang: AssistantLang): SpeechSynthesisVoice | null {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
   const voices = window.speechSynthesis.getVoices();
-  if (!voices.length) return null;
+  const pool = voices.length > 0 ? voices : cachedVoices;
+  if (!pool.length) return null;
 
   const targetBcp = getBcp47(lang).toLowerCase();
   const shortCode = lang.toLowerCase();
@@ -62,7 +79,7 @@ export function selectIndianFemaleVoice(lang: AssistantLang): SpeechSynthesisVoi
   let bestVoice: SpeechSynthesisVoice | null = null;
   let bestScore = -999;
 
-  for (const voice of voices) {
+  for (const voice of pool) {
     const vLang = voice.lang.toLowerCase().replace('_', '-');
     const vName = voice.name.toLowerCase();
     let score = 0;
@@ -89,6 +106,15 @@ export function selectIndianFemaleVoice(lang: AssistantLang): SpeechSynthesisVoi
 }
 
 export function stopSpeaking(): void {
+  if (speakTimer) {
+    clearTimeout(speakTimer);
+    speakTimer = null;
+  }
+  if (activeUtterance) {
+    activeUtterance.onend = null;
+    activeUtterance.onerror = null;
+    activeUtterance = null;
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
@@ -108,23 +134,35 @@ export function speakText(
   }
 
   try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = getBcp47(lang);
-    utterance.rate = 0.98;
-    utterance.pitch = 1.06;
-    utterance.volume = 1;
+    stopSpeaking();
 
-    const voice = selectIndianFemaleVoice(lang);
-    if (voice) {
-      utterance.voice = voice;
-    }
+    speakTimer = setTimeout(() => {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = getBcp47(lang);
+      utterance.rate = 0.98;
+      utterance.pitch = 1.06;
+      utterance.volume = 1;
 
-    utterance.onstart = () => options?.onStart?.();
-    utterance.onend = () => options?.onEnd?.();
-    utterance.onerror = () => options?.onError?.();
+      const voice = selectIndianFemaleVoice(lang);
+      if (voice) {
+        utterance.voice = voice;
+      }
 
-    window.speechSynthesis.speak(utterance);
+      utterance.onstart = () => options?.onStart?.();
+      utterance.onend = () => {
+        activeUtterance = null;
+        options?.onEnd?.();
+      };
+      utterance.onerror = () => {
+        activeUtterance = null;
+        options?.onError?.();
+      };
+
+      activeUtterance = utterance;
+      window.speechSynthesis.resume();
+      window.speechSynthesis.speak(utterance);
+    }, 60);
+
     return true;
   } catch {
     options?.onError?.();
@@ -188,55 +226,74 @@ export function startSpeechRecognition(
     return null;
   }
 
-  const recognition = new RecognitionCtor();
-  recognition.lang = getBcp47(lang);
-  recognition.interimResults = true;
-  recognition.continuous = false;
-  recognition.maxAlternatives = 1;
+  try {
+    const recognition = new RecognitionCtor();
+    recognition.lang = getBcp47(lang);
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
 
-  let finalTranscript = '';
+    let finalTranscript = '';
+    let latestInterim = '';
+    let deliveredFinal = false;
 
-  recognition.onresult = (event: SpeechRecognitionEventLike) => {
-    let interim = '';
-    for (let i = event.resultIndex; i < event.results.length; i++) {
-      const result = event.results[i];
-      const transcript = result[0]?.transcript ?? '';
-      if (result.isFinal) {
-        finalTranscript += transcript + ' ';
-      } else {
-        interim += transcript;
+    const deliver = (text: string) => {
+      if (deliveredFinal || !text.trim()) return;
+      deliveredFinal = true;
+      callbacks.onFinal(text.trim());
+    };
+
+    recognition.onresult = (event: SpeechRecognitionEventLike) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i];
+        const transcript = result[0]?.transcript ?? '';
+        if (result.isFinal) {
+          finalTranscript += transcript + ' ';
+        } else {
+          interim += transcript;
+        }
       }
-    }
-    if (interim.trim()) {
-      callbacks.onInterim(interim.trim());
-    }
-    if (finalTranscript.trim()) {
-      callbacks.onFinal(finalTranscript.trim());
-    }
-  };
-
-  recognition.onerror = (event: { error: string }) => {
-    const msg =
-      event.error === 'not-allowed'
-        ? 'Microphone permission denied. Please allow mic access in your browser.'
-        : event.error === 'no-speech'
-          ? 'No speech detected. Please try speaking again.'
-          : `Voice error: ${event.error}`;
-    callbacks.onError(msg);
-  };
-
-  recognition.onend = () => {
-    callbacks.onEnd();
-  };
-
-  recognition.start();
-  return {
-    stop: () => {
-      try {
-        recognition.stop();
-      } catch {
-        // ignore
+      if (interim.trim()) {
+        latestInterim = interim.trim();
+        callbacks.onInterim(latestInterim);
       }
-    },
-  };
+      if (finalTranscript.trim()) {
+        deliver(finalTranscript);
+      }
+    };
+
+    recognition.onerror = (event: { error: string }) => {
+      const msg =
+        event.error === 'not-allowed' || event.error === 'service-not-allowed'
+          ? 'Microphone permission denied. Please allow mic access in your browser.'
+          : event.error === 'no-speech'
+            ? 'No speech detected. Please speak clearly into your microphone.'
+            : event.error === 'network'
+              ? 'Voice recognition network error. Chrome/Edge requires internet for speech-to-text, or you can type below.'
+              : `Voice error: ${event.error}`;
+      callbacks.onError(msg);
+    };
+
+    recognition.onend = () => {
+      if (!deliveredFinal && latestInterim) {
+        deliver(latestInterim);
+      }
+      callbacks.onEnd();
+    };
+
+    recognition.start();
+    return {
+      stop: () => {
+        try {
+          recognition.stop();
+        } catch {
+          // ignore
+        }
+      },
+    };
+  } catch (err) {
+    callbacks.onError(err instanceof Error ? err.message : 'Could not start microphone.');
+    return null;
+  }
 }
