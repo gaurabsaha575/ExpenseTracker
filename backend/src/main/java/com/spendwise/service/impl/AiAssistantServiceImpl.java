@@ -226,11 +226,11 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
         if (category == null) {
             if (!title.equalsIgnoreCase("General") && !title.equalsIgnoreCase("General Expense") && title.split("\\s+").length <= 2) {
-                String catName = title.length() > 60 ? title.substring(0, 60) : title;
+                CategoryRequest autoCat = buildSmartCategoryRequest(title, lower);
                 category = categories.stream()
-                        .filter(c -> c.name().equalsIgnoreCase(catName))
+                        .filter(c -> c.name().equalsIgnoreCase(autoCat.name()))
                         .findFirst()
-                        .orElseGet(() -> categoryService.createCategory(userId, new CategoryRequest(catName, "#8B5CF6", "Tag")));
+                        .orElseGet(() -> categoryService.createCategory(userId, autoCat));
             } else if (!categories.isEmpty()) {
                 category = categories.stream()
                         .filter(c -> c.name().equalsIgnoreCase("Others"))
@@ -287,7 +287,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             return new AssistantCommandResponse(msg, msg, lang, false, "CATEGORY_NEEDS_NAME", null, false, null);
         }
         String name = capitalize(cleaned.split("\\s+")[0]);
-        CategoryResponse created = categoryService.createCategory(userId, new CategoryRequest(name, "#6366F1", "Tag"));
+        CategoryResponse created = categoryService.createCategory(userId, new CategoryRequest(name, "#6366F1", "tag"));
         String msg = categoryCreatedMessage(lang, created.name());
         return new AssistantCommandResponse(msg, msg, lang, true, "CATEGORY_CREATED", null, false, created);
     }
@@ -332,13 +332,13 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             }
         }
         Map<String, List<String>> keywords = Map.of(
-                "Food", List.of("food", "lunch", "dinner", "breakfast", "snack", "snacks", "coffee", "tea", "chai", "zomato", "swiggy", "restaurant", "pizza", "biryani", "groceries", "canteen", "mess", "खाना", "चाय", "कॉफी", "नाश्ता", "ಆಹಾರ", "உணவு", "భోజనం"),
-                "Travel", List.of("travel", "bus", "train", "metro", "auto", "cab", "uber", "ola", "rapido", "flight", "petrol", "fuel", "ticket", "यात्रा", "बस", "ऑटो", "ಪ್ರಯಾಣ", "பயணம்", "ప్రయాణం"),
-                "Books", List.of("book", "books", "stationery", "pen", "pens", "notebook", "notebooks", "course", "udemy", "xerox", "print", "textbook", "किताब", "ಪುಸ್ತಕ", "புத்தகம்", "పుస్తకం"),
-                "Rent", List.of("rent", "hostel", "pg", "room", "electricity", "wifi", "water", "किराया", "ಬಾಡಿಗೆ", "வாடகை", "అద్దె"),
-                "Entertainment", List.of("movie", "movies", "netflix", "spotify", "game", "games", "party", "outing", "concert", "cinema", "मूवी", "ಸಿನಿமா", "திரைப்படம்", "సినిమా"),
-                "Fees", List.of("fee", "fees", "tuition", "exam", "college", "semester", "registration", "फीस", "ಶುಲ್ಕ", "கட்டணம்", "ఫీజు"),
-                "Health", List.of("medicine", "medicines", "doctor", "pharmacy", "hospital", "gym", "clinic", "health", "दवाई", "ಆರೋಗ್ಯ", "மருத்துவம்", "ఆరోగ్యం")
+                "Food", List.of("food", "lunch", "dinner", "breakfast", "brunch", "snack", "snacks", "coffee", "tea", "chai", "juice", "milk", "bread", "eggs", "fruits", "vegetables", "groceries", "grocery", "zomato", "swiggy", "blinkit", "zepto", "instamart", "bigbasket", "restaurant", "cafe", "dhaba", "pizza", "burger", "biryani", "dosa", "idli", "maggi", "noodles", "canteen", "mess", "bakery", "cake", "खाना", "चाय", "कॉफी", "नाश्ता", "ಆಹಾರ", "உணவு", "భోజనం"),
+                "Travel", List.of("travel", "bus", "train", "metro", "auto", "rickshaw", "cab", "taxi", "uber", "ola", "rapido", "flight", "petrol", "diesel", "fuel", "ticket", "pass", "toll", "parking", "bike", "scooter", "irctc", "यात्रा", "बस", "ऑटो", "ಪ್ರಯಾಣ", "பயணம்", "ప్రయాణం"),
+                "Books", List.of("book", "books", "textbook", "textbooks", "stationery", "pen", "pens", "pencil", "notebook", "notebooks", "diary", "register", "folder", "course", "udemy", "coursera", "xerox", "photocopy", "print", "printout", "binding", "calculator", "किताब", "ಪುಸ್ತಕ", "புத்தகம்", "పుస్తకం"),
+                "Rent", List.of("rent", "hostel", "pg", "room", "flat", "apartment", "electricity", "power", "wifi", "internet", "broadband", "recharge", "jio", "airtel", "water", "cylinder", "maintenance", "किराया", "ಬಾಡಿಗೆ", "வாடகை", "అద్దె"),
+                "Entertainment", List.of("movie", "movies", "netflix", "prime", "hotstar", "spotify", "youtube", "game", "games", "gaming", "party", "outing", "concert", "cinema", "theatre", "pvr", "inox", "bookmyshow", "मूवी", "ಸಿನಿமா", "திரைப்படம்", "సినిమా"),
+                "Fees", List.of("fee", "fees", "tuition", "exam", "examination", "college", "university", "semester", "registration", "admission", "workshop", "hackathon", "फीस", "ಶುಲ್ಕ", "கட்டணம்", "ఫీజు"),
+                "Health", List.of("medicine", "medicines", "tablet", "tablets", "syrup", "doctor", "pharmacy", "medical", "chemist", "hospital", "clinic", "checkup", "dental", "dentist", "spectacles", "glasses", "gym", "fitness", "protein", "health", "दवाई", "ಆರೋಗ್ಯ", "மருத்துவம்", "ఆరోగ్యం")
         );
 
         for (Map.Entry<String, List<String>> entry : keywords.entrySet()) {
@@ -352,6 +352,34 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             }
         }
         return null;
+    }
+
+    private CategoryRequest buildSmartCategoryRequest(String title, String lower) {
+        if (containsAnyWord(lower, "utensil", "utensils", "kitchen", "cookware", "crockery", "pan", "pots", "plate", "plates", "spoon", "spoons", "vessel", "vessels")) {
+            String name = containsWord(lower, "utensils") || containsWord(lower, "utensil") ? "Utensils" : "Kitchen";
+            return new CategoryRequest(name, "#F97316", "utensils");
+        }
+        if (containsAnyWord(lower, "clothes", "clothing", "shirt", "tshirt", "jeans", "shoes", "sneakers", "dress", "jacket", "bag", "watch", "shopping", "myntra", "ajio", "amazon", "flipkart")) {
+            return new CategoryRequest("Shopping", "#EC4899", "shopping-bag");
+        }
+        if (containsAnyWord(lower, "laptop", "phone", "mobile", "charger", "earphones", "headphones", "airpods", "mouse", "keyboard", "cable", "adapter", "electronics", "gadget")) {
+            return new CategoryRequest("Electronics", "#3B82F6", "laptop");
+        }
+        if (containsAnyWord(lower, "haircut", "salon", "barber", "skincare", "shampoo", "soap", "cosmetics", "grooming", "parlour")) {
+            return new CategoryRequest("Personal Care", "#14B8A6", "sparkles");
+        }
+        if (containsAnyWord(lower, "laundry", "detergent", "cleaning", "broom", "mop", "bucket", "household")) {
+            return new CategoryRequest("Household", "#6366F1", "home");
+        }
+        String catName = title.length() > 60 ? title.substring(0, 60) : title;
+        return new CategoryRequest(catName, "#8B5CF6", "tag");
+    }
+
+    private boolean containsAnyWord(String text, String... words) {
+        for (String w : words) {
+            if (containsWord(text, w)) return true;
+        }
+        return false;
     }
 
     private boolean containsWord(String text, String keyword) {
