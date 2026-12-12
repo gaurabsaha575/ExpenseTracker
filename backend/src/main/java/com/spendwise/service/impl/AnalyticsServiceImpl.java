@@ -1,6 +1,6 @@
 package com.spendwise.service.impl;
 
-import com.spendwise.dto.analytics.DashboardResponse;
+import com.spendwise.dto.analytics.*;
 import com.spendwise.dto.analytics.DashboardResponse.CategoryBreakdownItem;
 import com.spendwise.dto.analytics.DashboardResponse.SpendingTrendPoint;
 import com.spendwise.dto.analytics.ReportsResponse;
@@ -280,5 +280,273 @@ public class AnalyticsServiceImpl implements AnalyticsService {
             ));
         }
         return points;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SafeToSpendResponse getSafeToSpend(Long userId) {
+        LocalDate today = LocalDate.now();
+        DashboardResponse dash = getDashboard(userId, today.getMonthValue(), today.getYear());
+
+        LocalDate endOfMonth = YearMonth.from(today).atEndOfMonth();
+        int daysUntilNextAllowance = Math.max(1, (int) (endOfMonth.toEpochDay() - today.toEpochDay() + 1));
+
+        List<Expense> recurring = expenseRepository.findByUserIdAndRecurringTrueOrderByNextDueDateAsc(userId);
+        BigDecimal upcomingBills = recurring.stream()
+                .filter(e -> e.getNextDueDate() != null
+                        && !e.getNextDueDate().isBefore(today)
+                        && !e.getNextDueDate().isAfter(endOfMonth))
+                .map(Expense::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal remainingBalance = dash.remainingBalance() != null ? dash.remainingBalance() : BigDecimal.ZERO;
+        BigDecimal spendable = remainingBalance.subtract(upcomingBills).max(BigDecimal.ZERO);
+        BigDecimal dailyLimit = spendable.divide(BigDecimal.valueOf(daysUntilNextAllowance), 2, RoundingMode.HALF_UP);
+
+        BigDecimal spentToday = expenseRepository.sumAmountByUserIdAndDateRange(userId, today, today);
+        BigDecimal remainingToday = dailyLimit.subtract(spentToday);
+
+        String status;
+        if (dailyLimit.compareTo(BigDecimal.ZERO) <= 0 || remainingToday.compareTo(BigDecimal.ZERO) < 0) {
+            status = "RED";
+        } else if (spentToday.compareTo(dailyLimit.multiply(BigDecimal.valueOf(0.75))) >= 0) {
+            status = "AMBER";
+        } else {
+            status = "GREEN";
+        }
+
+        return new SafeToSpendResponse(
+                dailyLimit,
+                remainingBalance,
+                upcomingBills,
+                spentToday,
+                remainingToday,
+                daysUntilNextAllowance,
+                status
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RunwayForecastResponse getRunwayForecast(Long userId) {
+        LocalDate today = LocalDate.now();
+        DashboardResponse dash = getDashboard(userId, today.getMonthValue(), today.getYear());
+        BigDecimal currentBalance = dash.remainingBalance() != null ? dash.remainingBalance() : BigDecimal.ZERO;
+
+        LocalDate start = today.minusDays(44);
+        List<Expense> history = expenseRepository.findByUserIdAndExpenseDateBetweenOrderByExpenseDateDesc(userId, start, today);
+        Map<LocalDate, BigDecimal> dailyMap = new HashMap<>();
+        for (Expense e : history) {
+            dailyMap.merge(e.getExpenseDate(), e.getAmount(), BigDecimal::add);
+        }
+
+        List<Double> dailySeries = new ArrayList<>();
+        for (int i = 44; i >= 0; i--) {
+            LocalDate d = today.minusDays(i);
+            dailySeries.add(dailyMap.getOrDefault(d, BigDecimal.ZERO).doubleValue());
+        }
+
+        double avgBurnDouble = computeForecastDailyBurn(dailySeries);
+        BigDecimal avgDailySpend = BigDecimal.valueOf(avgBurnDouble).setScale(2, RoundingMode.HALF_UP);
+
+        int daysLeftInMonth = Math.max(1, (int) (YearMonth.from(today).atEndOfMonth().toEpochDay() - today.toEpochDay() + 1));
+        int daysOfRunway;
+        if (currentBalance.compareTo(BigDecimal.ZERO) <= 0) {
+            daysOfRunway = 0;
+        } else if (avgBurnDouble <= 0.01) {
+            daysOfRunway = 365;
+        } else {
+            daysOfRunway = (int) Math.floor(currentBalance.doubleValue() / avgBurnDouble);
+        }
+
+        LocalDate predictedZeroDate = today.plusDays(daysOfRunway);
+        boolean alertTriggered = daysOfRunway < daysLeftInMonth;
+
+        List<RunwayForecastResponse.ForecastPoint> forecastPoints = new ArrayList<>();
+        int horizon = Math.min(30, Math.max(daysLeftInMonth, 14));
+        for (int d = 0; d <= horizon; d++) {
+            LocalDate ptDate = today.plusDays(d);
+            BigDecimal projected = currentBalance
+                    .subtract(avgDailySpend.multiply(BigDecimal.valueOf(d)))
+                    .max(BigDecimal.ZERO);
+            forecastPoints.add(new RunwayForecastResponse.ForecastPoint(ptDate.format(SHORT_DAY_FMT), projected));
+        }
+
+        return new RunwayForecastResponse(
+                predictedZeroDate,
+                daysOfRunway,
+                daysLeftInMonth,
+                alertTriggered,
+                avgDailySpend,
+                currentBalance,
+                forecastPoints
+        );
+    }
+
+    /**
+     * Combines weighted moving average (recent days weighted higher) with linear regression slope.
+     */
+    public static double computeForecastDailyBurn(List<Double> dailySpends) {
+        if (dailySpends == null || dailySpends.isEmpty()) return 0.0;
+        int n = dailySpends.size();
+        double weightedSum = 0.0;
+        double weightTotal = 0.0;
+        double sumX = 0.0, sumY = 0.0, sumXY = 0.0, sumX2 = 0.0;
+
+        for (int i = 0; i < n; i++) {
+            double y = Math.max(0.0, dailySpends.get(i));
+            double w = (i + 1);
+            weightedSum += y * w;
+            weightTotal += w;
+
+            sumX += i;
+            sumY += y;
+            sumXY += i * y;
+            sumX2 += (double) i * i;
+        }
+
+        double wma = weightTotal > 0 ? weightedSum / weightTotal : 0.0;
+        double denom = n * sumX2 - sumX * sumX;
+        double regNext = wma;
+        if (denom != 0) {
+            double slope = (n * sumXY - sumX * sumY) / denom;
+            double intercept = (sumY - slope * sumX) / n;
+            regNext = Math.max(0.0, intercept + slope * n);
+        }
+        return Math.max(0.0, (wma * 0.7) + (regNext * 0.3));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public FinancialHealthResponse getHealthScore(Long userId) {
+        LocalDate today = LocalDate.now();
+        DashboardResponse dash = getDashboard(userId, today.getMonthValue(), today.getYear());
+        List<BudgetResponse> budgets = budgetService.getBudgetsForMonth(userId, today.getMonthValue(), today.getYear());
+
+        int savingsScore = (int) Math.min(30, Math.round(Math.max(0, dash.savingsRate()) * 0.75));
+        long exceededCount = budgets.stream().filter(b -> "EXCEEDED_100".equals(b.alertLevel())).count();
+        long warnCount = budgets.stream().filter(b -> "WARNING_80".equals(b.alertLevel())).count();
+        int budgetAdherenceScore = (int) Math.max(0, 30 - exceededCount * 10 - warnCount * 4);
+
+        List<Expense> monthExpenses = expenseRepository.findByUserIdAndExpenseDateBetweenOrderByExpenseDateDesc(
+                userId, YearMonth.from(today).atDay(1), today);
+        int activeDays = (int) monthExpenses.stream().map(Expense::getExpenseDate).distinct().count();
+        int noSpendDays = Math.max(0, today.getDayOfMonth() - activeDays);
+        int consistencyScore = Math.min(20, 8 + noSpendDays);
+
+        BigDecimal income = dash.totalIncome() != null ? dash.totalIncome() : BigDecimal.ZERO;
+        BigDecimal balance = dash.remainingBalance() != null ? dash.remainingBalance() : BigDecimal.ZERO;
+        int emergencyBufferScore = income.compareTo(BigDecimal.ZERO) > 0
+                ? (int) Math.min(20, Math.max(0, balance.multiply(BigDecimal.valueOf(20)).divide(income, 0, RoundingMode.HALF_UP).intValue()))
+                : 10;
+
+        int score = Math.min(100, Math.max(0, savingsScore + budgetAdherenceScore + consistencyScore + emergencyBufferScore));
+        String grade = score >= 80 ? "Excellent" : score >= 60 ? "Good" : score >= 40 ? "Fair" : "Needs Attention";
+
+        List<String> tips = new ArrayList<>();
+        if (dash.savingsRate() < 20) {
+            tips.add("Aim to save at least 20% of your monthly allowance by trimming non-essential spends.");
+        } else {
+            tips.add("Great savings rate! Consider moving your surplus into a dedicated Savings Goal.");
+        }
+        if (exceededCount > 0) {
+            tips.add("You have " + exceededCount + " exceeded budget(s). Review category limits or pause discretionary purchases.");
+        } else {
+            tips.add("All category budgets are under control—keep checking your Safe-to-Spend limit daily.");
+        }
+        if (dash.topCategory() != null) {
+            tips.add("Your top spending category is " + dash.topCategory().categoryName() + ". Try setting a weekly cap on it in the What-If Simulator.");
+        }
+
+        return new FinancialHealthResponse(score, grade, savingsScore, budgetAdherenceScore, consistencyScore, emergencyBufferScore, tips);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public WrappedResponse getWrapped(Long userId, int month, int year) {
+        YearMonth ym = YearMonth.of(year, month);
+        DashboardResponse dash = getDashboard(userId, month, year);
+        List<Expense> expenses = expenseRepository.findByUserIdAndExpenseDateBetweenOrderByExpenseDateDesc(
+                userId, ym.atDay(1), ym.atEndOfMonth());
+
+        Expense biggest = expenses.stream().max(Comparator.comparing(Expense::getAmount)).orElse(null);
+        int activeDays = (int) expenses.stream().map(Expense::getExpenseDate).distinct().count();
+        int daysElapsed = ym.equals(YearMonth.now()) ? LocalDate.now().getDayOfMonth() : ym.lengthOfMonth();
+        int noSpendDays = Math.max(0, daysElapsed - activeDays);
+
+        Map<String, Long> methodCounts = new HashMap<>();
+        for (Expense e : expenses) {
+            methodCounts.merge(e.getPaymentMethod().name(), 1L, Long::sum);
+        }
+        String topMethod = methodCounts.entrySet().stream()
+                .max(Map.Entry.comparingByValue())
+                .map(Map.Entry::getKey)
+                .orElse("UPI");
+
+        return new WrappedResponse(
+                ym.format(MONTH_FMT),
+                dash.totalSpent(),
+                dash.totalIncome(),
+                dash.savings(),
+                dash.savingsRate(),
+                dash.topCategory() != null ? dash.topCategory().categoryName() : "None",
+                dash.topCategory() != null ? dash.topCategory().amount() : BigDecimal.ZERO,
+                biggest != null ? biggest.getTitle() : "None",
+                biggest != null ? biggest.getAmount() : BigDecimal.ZERO,
+                noSpendDays,
+                expenses.size(),
+                topMethod
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public GamificationResponse getGamification(Long userId) {
+        LocalDate today = LocalDate.now();
+        YearMonth ym = YearMonth.from(today);
+        DashboardResponse dash = getDashboard(userId, ym.getMonthValue(), ym.getYear());
+
+        List<Expense> recent = expenseRepository.findByUserIdAndExpenseDateBetweenOrderByExpenseDateDesc(
+                userId, ym.atDay(1), today);
+        Set<LocalDate> spendDates = new HashSet<>();
+        for (Expense e : recent) {
+            spendDates.add(e.getExpenseDate());
+        }
+
+        int noSpendDays = 0;
+        int currentStreak = 0;
+        boolean streakBroken = false;
+        for (int d = today.getDayOfMonth(); d >= 1; d--) {
+            LocalDate date = ym.atDay(d);
+            if (!spendDates.contains(date)) {
+                noSpendDays++;
+                if (!streakBroken) currentStreak++;
+            } else {
+                streakBroken = true;
+            }
+        }
+
+        BigDecimal income = dash.totalIncome() != null ? dash.totalIncome() : BigDecimal.ZERO;
+        BigDecimal target = income.multiply(BigDecimal.valueOf(0.20)).setScale(0, RoundingMode.HALF_UP);
+        if (target.compareTo(BigDecimal.ZERO) <= 0) target = BigDecimal.valueOf(1000);
+        BigDecimal saved = dash.savings() != null ? dash.savings() : BigDecimal.ZERO;
+        double progress = Math.min(100.0, saved.multiply(BigDecimal.valueOf(100)).divide(target, 1, RoundingMode.HALF_UP).doubleValue());
+
+        List<GamificationResponse.BadgeItem> badges = List.of(
+                new GamificationResponse.BadgeItem("first-log", "Tracker Pro", "Logged 5+ expenses this month", recent.size() >= 5),
+                new GamificationResponse.BadgeItem("no-spend-3", "Mindful Spender", "Achieved 3+ no-spend days this month", noSpendDays >= 3),
+                new GamificationResponse.BadgeItem("saver-20", "20% Club", "Saved 20% or more of your monthly income", dash.savingsRate() >= 20.0),
+                new GamificationResponse.BadgeItem("budget-keeper", "Budget Guardian", "Zero exceeded budgets this month", dash.budgetAlerts().stream().noneMatch(b -> "EXCEEDED_100".equals(b.alertLevel())))
+        );
+
+        return new GamificationResponse(
+                currentStreak,
+                noSpendDays,
+                recent.size(),
+                saved,
+                target,
+                progress,
+                badges
+        );
     }
 }

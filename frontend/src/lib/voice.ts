@@ -22,7 +22,7 @@ export function getBcp47(lang: AssistantLang): string {
   return VOICE_LANGUAGES.find((l) => l.code === lang)?.bcp47 ?? 'en-IN';
 }
 
-const FEMALE_VOICE_HINTS = [
+const INDIAN_FEMALE_VOICE_HINTS = [
   'neerja',
   'swara',
   'sapna',
@@ -36,6 +36,8 @@ const FEMALE_VOICE_HINTS = [
   'kanya',
   'aditi',
   'raveena',
+  'meera',
+  'ananya',
   'female',
   'woman',
 ];
@@ -48,12 +50,17 @@ const MALE_VOICE_HINTS = [
   'mohan',
   'ravi',
   'hemant',
+  'david',
+  'mark',
+  'daniel',
+  'george',
   'male',
 ];
 
 let cachedVoices: SpeechSynthesisVoice[] = [];
 let activeUtterance: SpeechSynthesisUtterance | null = null;
-let speakTimer: ReturnType<typeof setTimeout> | null = null;
+let keepAliveTimer: ReturnType<typeof setInterval> | null = null;
+let speechCancelled = false;
 
 export function initVoices(): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -84,17 +91,22 @@ export function selectIndianFemaleVoice(lang: AssistantLang): SpeechSynthesisVoi
     const vName = voice.name.toLowerCase();
     let score = 0;
 
-    if (vLang === targetBcp) score += 60;
-    else if (vLang.startsWith(shortCode + '-')) score += 35;
+    // Strongly prioritize exact Indian locale (en-IN, hi-IN, kn-IN, ta-IN, te-IN)
+    if (vLang === targetBcp) score += 90;
+    else if (vLang.startsWith(shortCode + '-') && vLang.endsWith('-in')) score += 80;
+    else if (vLang.startsWith(shortCode + '-')) score += 30;
     else if (vLang.startsWith(shortCode)) score += 20;
-    else if (vLang.endsWith('-in')) score += 10;
+    else if (vLang.endsWith('-in')) score += 15;
+    else score -= 30;
 
-    if (vName.includes('india') || vName.includes('indian')) score += 15;
-    if (vName.includes('natural') || vName.includes('online') || vName.includes('neural')) score += 25;
+    // Strongly prioritize Natural / Neural / Online Indian voices for fluency
+    if (vName.includes('natural') || vName.includes('online') || vName.includes('neural')) score += 50;
+    if (vName.includes('india') || vName.includes('indian')) score += 25;
     if (vName.includes('google') || vName.includes('microsoft')) score += 10;
 
-    if (FEMALE_VOICE_HINTS.some((hint) => vName.includes(hint))) score += 35;
-    if (MALE_VOICE_HINTS.some((hint) => vName.includes(hint))) score -= 45;
+    // Prioritize Indian female voices
+    if (INDIAN_FEMALE_VOICE_HINTS.some((hint) => vName.includes(hint))) score += 40;
+    if (MALE_VOICE_HINTS.some((hint) => vName.includes(hint))) score -= 60;
 
     if (score > bestScore) {
       bestScore = score;
@@ -105,19 +117,35 @@ export function selectIndianFemaleVoice(lang: AssistantLang): SpeechSynthesisVoi
   return bestVoice;
 }
 
-export function stopSpeaking(): void {
-  if (speakTimer) {
-    clearTimeout(speakTimer);
-    speakTimer = null;
+function clearKeepAlive(): void {
+  if (keepAliveTimer) {
+    clearInterval(keepAliveTimer);
+    keepAliveTimer = null;
   }
+}
+
+export function stopSpeaking(): void {
+  speechCancelled = true;
+  clearKeepAlive();
   if (activeUtterance) {
     activeUtterance.onend = null;
     activeUtterance.onerror = null;
     activeUtterance = null;
   }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      window.speechSynthesis.cancel();
+    }
   }
+}
+
+function splitIntoFluentChunks(text: string): string[] {
+  const normalized = text
+    .replace(/₹\s*(\d+)/g, '$1 rupees')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const rawChunks = normalized.split(/(?<=[.!?।])\s+/);
+  return rawChunks.map((c) => c.trim()).filter((c) => c.length > 0);
 }
 
 export function speakText(
@@ -126,48 +154,87 @@ export function speakText(
   options?: {
     onStart?: () => void;
     onEnd?: () => void;
-    onError?: () => void;
+    onError?: (reason?: string) => void;
   }
 ): boolean {
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) {
     return false;
   }
 
-  try {
-    stopSpeaking();
+  const chunks = splitIntoFluentChunks(text);
+  if (chunks.length === 0) return false;
 
-    speakTimer = setTimeout(() => {
-      const utterance = new SpeechSynthesisUtterance(text);
+  stopSpeaking();
+  speechCancelled = false;
+
+  const speakChunk = (index: number, useSelectedVoice: boolean) => {
+    if (speechCancelled) return;
+    if (index >= chunks.length) {
+      clearKeepAlive();
+      activeUtterance = null;
+      options?.onEnd?.();
+      return;
+    }
+
+    try {
+      const utterance = new SpeechSynthesisUtterance(chunks[index]);
       utterance.lang = getBcp47(lang);
-      utterance.rate = 0.98;
-      utterance.pitch = 1.06;
+      utterance.rate = 0.96;
+      utterance.pitch = 1.03;
       utterance.volume = 1;
 
-      const voice = selectIndianFemaleVoice(lang);
-      if (voice) {
-        utterance.voice = voice;
+      if (useSelectedVoice) {
+        const voice = selectIndianFemaleVoice(lang);
+        if (voice) {
+          utterance.voice = voice;
+        }
       }
 
-      utterance.onstart = () => options?.onStart?.();
-      utterance.onend = () => {
-        activeUtterance = null;
-        options?.onEnd?.();
+      utterance.onstart = () => {
+        if (index === 0) {
+          options?.onStart?.();
+        }
+        clearKeepAlive();
+        keepAliveTimer = setInterval(() => {
+          if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+            window.speechSynthesis.pause();
+            window.speechSynthesis.resume();
+          }
+        }, 10000);
       };
-      utterance.onerror = () => {
+
+      utterance.onend = () => {
+        clearKeepAlive();
         activeUtterance = null;
-        options?.onError?.();
+        if (!speechCancelled) {
+          speakChunk(index + 1, useSelectedVoice);
+        }
+      };
+
+      utterance.onerror = (ev) => {
+        clearKeepAlive();
+        activeUtterance = null;
+        if (speechCancelled) return;
+        if (useSelectedVoice && utterance.voice) {
+          speakChunk(index, false);
+          return;
+        }
+        options?.onError?.(ev.error || 'speech-error');
       };
 
       activeUtterance = utterance;
-      window.speechSynthesis.resume();
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
       window.speechSynthesis.speak(utterance);
-    }, 60);
+    } catch {
+      clearKeepAlive();
+      options?.onError?.('exception');
+    }
+  };
 
-    return true;
-  } catch {
-    options?.onError?.();
-    return false;
-  }
+  speakChunk(0, true);
+  return true;
 }
 
 export interface SpeechRecognitionHandle {

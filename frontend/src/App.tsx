@@ -15,6 +15,13 @@ import { BudgetsPage } from '@/features/budgets/BudgetsPage';
 import { CategoriesPage } from '@/features/categories/CategoriesPage';
 import { ReportsPage } from '@/features/reports/ReportsPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
+import { GroupsPage } from '@/features/groups/GroupsPage';
+import { ParentModePage } from '@/features/parent/ParentModePage';
+import { ImportPage } from '@/features/imports/ImportPage';
+import { SimulatorPage } from '@/features/simulator/SimulatorPage';
+import { GoalsPage } from '@/features/goals/GoalsPage';
+import { WrappedPage } from '@/features/wrapped/WrappedPage';
+import { GamificationPage } from '@/features/gamification/GamificationPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 
 const queryClient = new QueryClient({
@@ -47,6 +54,13 @@ export function App() {
                   <Route path="/budgets" element={<BudgetsPage />} />
                   <Route path="/categories" element={<CategoriesPage />} />
                   <Route path="/reports" element={<ReportsPage />} />
+                  <Route path="/groups" element={<GroupsPage />} />
+                  <Route path="/parent" element={<ParentModePage />} />
+                  <Route path="/import" element={<ImportPage />} />
+                  <Route path="/simulator" element={<SimulatorPage />} />
+                  <Route path="/goals" element={<GoalsPage />} />
+                  <Route path="/wrapped" element={<WrappedPage />} />
+                  <Route path="/gamification" element={<GamificationPage />} />
                   <Route path="/settings" element={<SettingsPage />} />
                 </Route>
               </Route>

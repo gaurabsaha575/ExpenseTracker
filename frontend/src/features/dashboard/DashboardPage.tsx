@@ -35,6 +35,8 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { CategoryIcon } from '@/components/common/CategoryIcon';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ExpenseModal } from '@/features/expenses/ExpenseModal';
+import { SmartEntryBar } from '@/features/expenses/SmartEntryBar';
+import { HealthScoreCard } from '@/features/dashboard/HealthScoreCard';
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -58,6 +60,21 @@ export function DashboardPage() {
   const { data: budgets = [] } = useQuery({
     queryKey: ['budgets', month, year],
     queryFn: () => budgetApi.list(month, year),
+  });
+
+  const { data: safeToSpend } = useQuery({
+    queryKey: ['safe-to-spend'],
+    queryFn: () => analyticsApi.safeToSpend(),
+  });
+
+  const { data: runway } = useQuery({
+    queryKey: ['runway'],
+    queryFn: () => analyticsApi.runway(),
+  });
+
+  const { data: healthScore } = useQuery({
+    queryKey: ['health-score'],
+    queryFn: () => analyticsApi.healthScore(),
   });
 
   if (isLoading) {
@@ -128,6 +145,81 @@ export function DashboardPage() {
           </Button>
         </div>
       </div>
+
+      {/* Smart Entry Command Bar */}
+      <SmartEntryBar currency={currency} />
+
+      {/* Safe-to-Spend Hero Card */}
+      {safeToSpend && (
+        <div
+          className={`rounded-2xl border p-5 shadow-sm transition-colors ${
+            safeToSpend.status === 'RED'
+              ? 'border-destructive/40 bg-destructive/5'
+              : safeToSpend.status === 'AMBER'
+                ? 'border-warning/40 bg-warning/5'
+                : 'border-emerald-500/40 bg-emerald-500/5'
+          }`}
+        >
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Safe-to-Spend Today
+                </span>
+                <Badge
+                  variant={
+                    safeToSpend.status === 'RED'
+                      ? 'destructive'
+                      : safeToSpend.status === 'AMBER'
+                        ? 'warning'
+                        : 'success'
+                  }
+                >
+                  {safeToSpend.status}
+                </Badge>
+              </div>
+              <p className="mt-1 text-3xl font-extrabold tabular-nums">
+                {formatCurrency(safeToSpend.dailyLimit, currency)}
+                <span className="text-sm font-medium text-muted-foreground"> / day</span>
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Spent today: <strong>{formatCurrency(safeToSpend.spentToday, currency)}</strong> • Left today:{' '}
+                <strong>{formatCurrency(safeToSpend.remainingToday, currency)}</strong>
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-3 text-xs">
+              <div className="rounded-xl border bg-card/80 px-3 py-2">
+                <p className="text-muted-foreground">Balance</p>
+                <p className="font-bold">{formatCurrency(safeToSpend.remainingBalance, currency)}</p>
+              </div>
+              <div className="rounded-xl border bg-card/80 px-3 py-2">
+                <p className="text-muted-foreground">Upcoming Bills</p>
+                <p className="font-bold">{formatCurrency(safeToSpend.upcomingRecurringBills, currency)}</p>
+              </div>
+              <div className="rounded-xl border bg-card/80 px-3 py-2">
+                <p className="text-muted-foreground">Days Left</p>
+                <p className="font-bold">{safeToSpend.daysUntilNextAllowance}d</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Runway Forecast Alert Banner */}
+      {runway && runway.alertTriggered && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="h-5 w-5 text-destructive shrink-0" />
+            <span>
+              <strong>Runway Warning:</strong> At your current burn rate ({formatCurrency(runway.avgDailySpend, currency)}/day), your balance is predicted to hit zero on{' '}
+              <strong>{runway.predictedZeroDate}</strong> ({runway.daysOfRunway} days left vs {runway.daysLeftInMonth} days in month).
+            </span>
+          </div>
+          <Link to="/simulator" className="text-xs font-semibold text-primary hover:underline shrink-0">
+            Simulate Cuts →
+          </Link>
+        </div>
+      )}
 
       {/* Budget Alert Banner */}
       {dashboard && dashboard.budgetAlerts.length > 0 && (
@@ -444,6 +536,41 @@ export function DashboardPage() {
             )}
           </CardContent>
         </Card>
+      </div>
+
+      {/* Runway Forecast & Financial Health Score */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {runway && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Runway Forecast</CardTitle>
+              <CardDescription>
+                Predicted zero date: <strong>{runway.predictedZeroDate}</strong> ({runway.daysOfRunway} days of runway at{' '}
+                {formatCurrency(runway.avgDailySpend, currency)}/day)
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={runway.forecastPoints}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border/60" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} />
+                  <Tooltip formatter={(val: number) => formatCurrency(val, currency)} />
+                  <Area
+                    type="monotone"
+                    dataKey="projectedBalance"
+                    stroke={runway.alertTriggered ? '#EF4444' : '#10B981'}
+                    fill={runway.alertTriggered ? '#EF4444' : '#10B981'}
+                    fillOpacity={0.15}
+                    strokeWidth={2}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        )}
+
+        {healthScore && <HealthScoreCard data={healthScore} />}
       </div>
 
       <ExpenseModal open={modalOpen} onClose={() => setModalOpen(false)} />

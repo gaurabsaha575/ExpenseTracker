@@ -1,0 +1,17 @@
+{
+  "name": "SpendWise — Student Expenditure Tracker",
+  "short_name": "SpendWise",
+  "description": "Smart student finance, safe-to-spend, group splits, and AI voice tracker",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#6366f1",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

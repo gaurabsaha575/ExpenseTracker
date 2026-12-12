@@ -8,12 +8,23 @@ import type {
   Category,
   DashboardData,
   Expense,
+  FinancialHealthData,
+  GamificationData,
   Income,
   PageResponse,
+  ParentOverviewData,
+  ParsedImportRow,
   PaymentMethod,
   RecurringFrequency,
   ReportsData,
+  RunwayForecastData,
+  SafeToSpendData,
+  SavingsGoalData,
+  SmartExpenseParseResult,
+  SplitGroupDetail,
+  SplitGroupSummary,
   User,
+  WrappedData,
 } from '@/types';
 
 export interface ExpenseFilters {
@@ -110,6 +121,8 @@ export const expenseApi = {
     );
     return apiClient.get('/expenses/export/pdf', { params, responseType: 'blob' }).then((r) => r.data);
   },
+  parse: (text: string) =>
+    apiClient.post<SmartExpenseParseResult>('/expenses/parse', { text }).then((r) => r.data),
 };
 
 export const incomeApi = {
@@ -146,6 +159,72 @@ export const analyticsApi = {
     apiClient.get<DashboardData>('/analytics/dashboard', { params: { month, year } }).then((r) => r.data),
   reports: (months = 6) =>
     apiClient.get<ReportsData>('/analytics/reports', { params: { months } }).then((r) => r.data),
+  safeToSpend: () =>
+    apiClient.get<SafeToSpendData>('/analytics/safe-to-spend').then((r) => r.data),
+  runway: () =>
+    apiClient.get<RunwayForecastData>('/analytics/runway').then((r) => r.data),
+  healthScore: () =>
+    apiClient.get<FinancialHealthData>('/analytics/health-score').then((r) => r.data),
+  wrapped: (month: number, year: number) =>
+    apiClient.get<WrappedData>('/analytics/wrapped', { params: { month, year } }).then((r) => r.data),
+  gamification: () =>
+    apiClient.get<GamificationData>('/analytics/gamification').then((r) => r.data),
+};
+
+export const groupsApi = {
+  list: () => apiClient.get<SplitGroupSummary[]>('/groups').then((r) => r.data),
+  create: (payload: { name: string; description?: string; members: { name: string; upiId?: string }[] }) =>
+    apiClient.post<SplitGroupSummary>('/groups', payload).then((r) => r.data),
+  detail: (groupId: number) => apiClient.get<SplitGroupDetail>(`/groups/${groupId}`).then((r) => r.data),
+  addMember: (groupId: number, payload: { name: string; upiId?: string }) =>
+    apiClient.post(`/groups/${groupId}/members`, payload).then((r) => r.data),
+  addExpense: (
+    groupId: number,
+    payload: {
+      paidByMemberId: number;
+      title: string;
+      amount: number;
+      splitType: 'EQUAL' | 'PERCENTAGE' | 'EXACT';
+      expenseDate: string;
+      shares?: { memberId: number; value: number }[];
+    }
+  ) => apiClient.post(`/groups/${groupId}/expenses`, payload),
+  settle: (groupId: number, payload: { fromMemberId: number; toMemberId: number; amount: number }) =>
+    apiClient.post(`/groups/${groupId}/settle`, payload),
+};
+
+export const parentApi = {
+  overview: () => apiClient.get<ParentOverviewData>('/parent/overview').then((r) => r.data),
+  generateInviteCode: () =>
+    apiClient.post<{ inviteCode: string }>('/parent/invite-code').then((r) => r.data),
+  linkStudent: (inviteCode: string) => apiClient.post('/parent/link', { inviteCode }),
+  requestExtraMoney: (payload: { amount: number; reason: string }) =>
+    apiClient.post('/parent/extra-request', payload),
+  decideRequest: (requestId: number, payload: { approved: boolean; note?: string }) =>
+    apiClient.post(`/parent/requests/${requestId}/decision`, payload),
+  updateAllowance: (studentId: number, monthlyAllowance: number) =>
+    apiClient.put(`/parent/students/${studentId}/allowance`, { monthlyAllowance }),
+  markAllRead: () => apiClient.post('/parent/notifications/read-all'),
+};
+
+export const importsApi = {
+  parse: (payload: { rawText: string; mode: 'CSV' | 'SMS' }) =>
+    apiClient.post<ParsedImportRow[]>('/imports/parse', payload).then((r) => r.data),
+  confirm: (items: ExpensePayload[]) => apiClient.post('/imports/confirm', { items }).then((r) => r.data),
+};
+
+export const goalsApi = {
+  list: () => apiClient.get<SavingsGoalData[]>('/goals').then((r) => r.data),
+  create: (payload: {
+    name: string;
+    targetAmount: number;
+    currentAmount?: number;
+    targetDate: string;
+    color?: string;
+  }) => apiClient.post<SavingsGoalData>('/goals', payload).then((r) => r.data),
+  contribute: (goalId: number, amount: number) =>
+    apiClient.post<SavingsGoalData>(`/goals/${goalId}/contribute`, { amount }).then((r) => r.data),
+  remove: (goalId: number) => apiClient.delete(`/goals/${goalId}`),
 };
 
 export const assistantApi = {

@@ -131,11 +131,15 @@ export type AssistantLang = 'en' | 'hi' | 'kn' | 'ta' | 'te';
 export interface AssistantBriefing {
   spokenText: string;
   displayText: string;
+  openingGreetingText: string;
   lang: AssistantLang;
+  todaySpent: number;
+  todayCount: number;
   currentMonthSpent: number;
   previousMonthSpent: number;
   spentChangePercent: number;
   overallBudgetLimit: number;
+  remainingBudget: number;
   overallBudgetUsedPercent: number;
   anyBudgetExceeded: boolean;
   exceededCategories: string[];
@@ -151,4 +155,145 @@ export interface AssistantCommandResult {
   navigateTo: string | null;
   budgetExceededAlert: boolean;
   data: unknown;
+}
+
+export interface SafeToSpendData {
+  dailyLimit: number;
+  remainingBalance: number;
+  upcomingRecurringBills: number;
+  spentToday: number;
+  remainingToday: number;
+  daysUntilNextAllowance: number;
+  status: 'GREEN' | 'AMBER' | 'RED';
+}
+
+export interface RunwayForecastData {
+  predictedZeroDate: string;
+  daysOfRunway: number;
+  daysLeftInMonth: number;
+  alertTriggered: boolean;
+  avgDailySpend: number;
+  currentBalance: number;
+  forecastPoints: { label: string; projectedBalance: number }[];
+}
+
+export interface SmartExpenseParseResult {
+  amount: number | null;
+  title: string;
+  categoryId: number | null;
+  categoryName: string;
+  paymentMethod: PaymentMethod;
+  expenseDate: string;
+  confidence: number;
+  parserSource: string;
+}
+
+export interface FinancialHealthData {
+  score: number;
+  grade: string;
+  savingsScore: number;
+  budgetAdherenceScore: number;
+  consistencyScore: number;
+  emergencyBufferScore: number;
+  tips: string[];
+}
+
+export interface WrappedData {
+  monthLabel: string;
+  totalSpent: number;
+  totalIncome: number;
+  totalSaved: number;
+  savingsRate: number;
+  topCategoryName: string;
+  topCategoryAmount: number;
+  biggestExpenseTitle: string;
+  biggestExpenseAmount: number;
+  noSpendDays: number;
+  totalTransactions: number;
+  topPaymentMethod: string;
+}
+
+export interface GamificationData {
+  currentStreakDays: number;
+  noSpendDaysThisMonth: number;
+  totalTransactionsThisMonth: number;
+  savedThisMonth: number;
+  monthlyChallengeTarget: number;
+  challengeProgressPercent: number;
+  badges: { id: string; name: string; description: string; unlocked: boolean }[];
+}
+
+export interface SplitGroupSummary {
+  id: number;
+  name: string;
+  description?: string;
+  memberCount: number;
+  totalSpent: number;
+}
+
+export interface SplitGroupDetail {
+  id: number;
+  name: string;
+  description?: string;
+  members: { id: number; name: string; upiId?: string; netBalance: number }[];
+  simplifiedDebts: {
+    fromMemberId: number;
+    fromName: string;
+    toMemberId: number;
+    toName: string;
+    toUpiId: string;
+    amount: number;
+    upiDeepLink: string;
+  }[];
+  activityFeed: { type: string; description: string; amount: number; timestamp: string }[];
+}
+
+export interface ParentOverviewData {
+  role: string;
+  inviteCode?: string;
+  linkedParents: { id: number; fullName: string; email: string }[];
+  linkedStudents: {
+    studentId: number;
+    studentName: string;
+    currency: string;
+    monthlyAllowance: number;
+    totalSpent: number;
+    remainingBalance: number;
+    categoryBreakdown: CategoryBreakdownItem[];
+  }[];
+  requests: {
+    id: number;
+    studentId: number;
+    studentName: string;
+    parentName: string;
+    amount: number;
+    reason: string;
+    status: 'PENDING' | 'APPROVED' | 'DECLINED';
+    parentNote?: string;
+    createdAt: string;
+  }[];
+  notifications: { id: number; title: string; message: string; read: boolean; createdAt: string }[];
+}
+
+export interface ParsedImportRow {
+  tempId: string;
+  title: string;
+  amount: number;
+  expenseDate: string;
+  categoryId: number;
+  categoryName: string;
+  paymentMethod: PaymentMethod;
+  duplicate: boolean;
+}
+
+export interface SavingsGoalData {
+  id: number;
+  name: string;
+  targetAmount: number;
+  currentAmount: number;
+  targetDate: string;
+  color: string;
+  progressPercent: number;
+  monthsRemaining: number;
+  requiredMonthlyContribution: number;
 }

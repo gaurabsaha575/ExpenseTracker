@@ -53,6 +53,12 @@ public class User {
     @Builder.Default
     private boolean onboardingCompleted = false;
 
+    @Column(name = "invite_code", length = 16)
+    private String inviteCode;
+
+    @Column(name = "upi_id", length = 100)
+    private String upiId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

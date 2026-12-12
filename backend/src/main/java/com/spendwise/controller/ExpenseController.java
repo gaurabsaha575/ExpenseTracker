@@ -2,8 +2,11 @@ package com.spendwise.controller;
 
 import com.spendwise.dto.expense.ExpenseRequest;
 import com.spendwise.dto.expense.ExpenseResponse;
+import com.spendwise.dto.expense.SmartExpenseParseRequest;
+import com.spendwise.dto.expense.SmartExpenseParseResponse;
 import com.spendwise.entity.PaymentMethod;
 import com.spendwise.service.ExpenseService;
+import com.spendwise.service.SmartExpenseParserService;
 import com.spendwise.util.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,6 +34,7 @@ import java.util.List;
 public class ExpenseController {
 
     private final ExpenseService expenseService;
+    private final SmartExpenseParserService smartExpenseParserService;
 
     @GetMapping
     @Operation(summary = "List expenses with search, filters, sorting, and pagination")
@@ -55,6 +59,12 @@ public class ExpenseController {
     @Operation(summary = "Get a single expense by ID")
     public ResponseEntity<ExpenseResponse> getExpenseById(@PathVariable Long id) {
         return ResponseEntity.ok(expenseService.getExpenseById(SecurityUtils.getCurrentUserId(), id));
+    }
+
+    @PostMapping("/parse")
+    @Operation(summary = "Parse natural language expense text into structured fields")
+    public ResponseEntity<SmartExpenseParseResponse> parseExpense(@Valid @RequestBody SmartExpenseParseRequest request) {
+        return ResponseEntity.ok(smartExpenseParserService.parse(SecurityUtils.getCurrentUserId(), request.text()));
     }
 
     @PostMapping

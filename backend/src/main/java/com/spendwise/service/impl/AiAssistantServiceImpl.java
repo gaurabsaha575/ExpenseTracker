@@ -13,6 +13,7 @@ import com.spendwise.dto.expense.ExpenseResponse;
 import com.spendwise.dto.income.IncomeRequest;
 import com.spendwise.dto.income.IncomeResponse;
 import com.spendwise.entity.PaymentMethod;
+import com.spendwise.repository.ExpenseRepository;
 import com.spendwise.service.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     private final ExpenseService expenseService;
     private final IncomeService incomeService;
     private final CategoryService categoryService;
+    private final ExpenseRepository expenseRepository;
 
     @Override
     public AssistantBriefingResponse getBriefing(Long userId, String rawLang) {
@@ -45,6 +47,16 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         DashboardResponse current = analyticsService.getDashboard(userId, now.getMonthValue(), now.getYear());
         DashboardResponse previous = analyticsService.getDashboard(userId, prev.getMonthValue(), prev.getYear());
         List<BudgetResponse> budgets = budgetService.getBudgetsForMonth(userId, now.getMonthValue(), now.getYear());
+
+        List<com.spendwise.entity.Expense> todayExpenses =
+                expenseRepository.findByUserIdAndExpenseDateBetweenOrderByExpenseDateDesc(userId, now, now);
+        BigDecimal todaySpent = todayExpenses.stream()
+                .map(com.spendwise.entity.Expense::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        int todayCount = todayExpenses.size();
+
+        BigDecimal budgetLimit = current.overallBudgetLimit() != null ? current.overallBudgetLimit() : BigDecimal.ZERO;
+        BigDecimal remainingBudget = budgetLimit.subtract(current.totalSpent() != null ? current.totalSpent() : BigDecimal.ZERO);
 
         List<String> exceededCategories = new ArrayList<>();
         List<String> warningCategories = new ArrayList<>();
@@ -68,21 +80,33 @@ public class AiAssistantServiceImpl implements AiAssistantService {
                 current.totalSpent(),
                 previous.totalSpent(),
                 current.spentChangePercent(),
-                current.overallBudgetLimit(),
+                budgetLimit,
                 current.overallBudgetUsedPercent(),
                 current.topCategory() != null ? current.topCategory().categoryName() : null,
                 exceededCategories,
                 warningCategories
         );
 
+        String openingGreeting = buildOpeningGreeting(
+                lang,
+                todaySpent,
+                todayCount,
+                budgetLimit,
+                remainingBudget
+        );
+
         return new AssistantBriefingResponse(
                 spoken,
                 spoken,
+                openingGreeting,
                 lang,
+                todaySpent,
+                todayCount,
                 current.totalSpent(),
                 previous.totalSpent(),
                 current.spentChangePercent(),
-                current.overallBudgetLimit(),
+                budgetLimit,
+                remainingBudget,
                 current.overallBudgetUsedPercent(),
                 anyBudgetExceeded,
                 exceededCategories,
@@ -98,7 +122,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
         // 1. Navigation commands
         String navTarget = detectNavigation(lower);
-        if (navTarget != null && !containsAny(lower, "add", "spent", "spend", "budget", "income", "create", "set", "increase", "decrease")) {
+        if (navTarget != null && !containsAny(lower, "add", "spent", "spend", "budget", "income", "create", "set", "increase", "decrease", "delete", "remove")) {
             String msg = navMessage(lang, navTarget);
             return new AssistantCommandResponse(msg, msg, lang, true, "NAVIGATE", navTarget, false, null);
         }
@@ -108,9 +132,12 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             return handleAnalyticsQuery(userId, lang, lower);
         }
 
-        // 3. Create Category commands
+        // 3. Create / Delete Category commands
         if (containsAny(lower, "create category", "add category", "new category")) {
             return handleCreateCategory(userId, lang, rawText);
+        }
+        if (containsAny(lower, "delete category", "remove category")) {
+            return handleDeleteCategory(userId, lang, rawText);
         }
 
         // 4. Budget commands (set / increase / decrease)
@@ -281,15 +308,44 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     private AssistantCommandResponse handleCreateCategory(Long userId, String lang, String rawText) {
-        String cleaned = rawText.replaceAll("(?i).*(?:create|add|new)\\s+category\\s+(?:named|called)?\\s*", "").trim();
+        String cleaned = rawText.replaceAll("(?i).*(?:create|add|new)\\s+category\\s+(?:named|called)?\\s*", "")
+                .replaceAll("[.,!?]+$", "")
+                .trim();
         if (cleaned.length() < 2) {
             String msg = "Please tell me the category name to create.";
             return new AssistantCommandResponse(msg, msg, lang, false, "CATEGORY_NEEDS_NAME", null, false, null);
         }
         String name = capitalize(cleaned.split("\\s+")[0]);
-        CategoryResponse created = categoryService.createCategory(userId, new CategoryRequest(name, "#6366F1", "tag"));
+        CategoryRequest req = buildSmartCategoryRequest(name, name.toLowerCase(Locale.ROOT));
+        CategoryResponse created = categoryService.createCategory(userId, req);
         String msg = categoryCreatedMessage(lang, created.name());
-        return new AssistantCommandResponse(msg, msg, lang, true, "CATEGORY_CREATED", null, false, created);
+        return new AssistantCommandResponse(msg, msg, lang, true, "CATEGORY_CREATED", "/categories", false, created);
+    }
+
+    private AssistantCommandResponse handleDeleteCategory(Long userId, String lang, String rawText) {
+        String cleaned = rawText.replaceAll("(?i).*(?:delete|remove)\\s+category\\s+(?:named|called)?\\s*", "")
+                .replaceAll("[.,!?]+$", "")
+                .trim();
+        if (cleaned.length() < 2) {
+            String msg = "Please tell me which category name to delete.";
+            return new AssistantCommandResponse(msg, msg, lang, false, "CATEGORY_NEEDS_NAME", "/categories", false, null);
+        }
+        List<CategoryResponse> categories = categoryService.getAllCategories(userId);
+        Optional<CategoryResponse> match = categories.stream()
+                .filter(c -> c.name().equalsIgnoreCase(cleaned) || cleaned.toLowerCase(Locale.ROOT).contains(c.name().toLowerCase(Locale.ROOT)))
+                .findFirst();
+        if (match.isEmpty()) {
+            String msg = "I could not find a category named " + cleaned + ".";
+            return new AssistantCommandResponse(msg, msg, lang, false, "CATEGORY_NOT_FOUND", "/categories", false, null);
+        }
+        CategoryResponse target = match.get();
+        if (target.defaultCategory()) {
+            String msg = target.name() + " is a default system category and cannot be deleted.";
+            return new AssistantCommandResponse(msg, msg, lang, false, "CATEGORY_DEFAULT", "/categories", false, null);
+        }
+        categoryService.deleteCategory(userId, target.id());
+        String msg = "Deleted custom category " + target.name() + ".";
+        return new AssistantCommandResponse(msg, msg, lang, true, "CATEGORY_DELETED", "/categories", false, target);
     }
 
     private AssistantCommandResponse handleAnalyticsQuery(Long userId, String lang, String lower) {
@@ -472,6 +528,67 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     // --- Localized Natural Voice Builders ---
+
+    private String buildOpeningGreeting(
+            String lang,
+            BigDecimal todaySpent,
+            int todayCount,
+            BigDecimal budgetLimit,
+            BigDecimal remainingBudget
+    ) {
+        String today = fmt(todaySpent);
+        boolean hasBudget = budgetLimit != null && budgetLimit.compareTo(BigDecimal.ZERO) > 0;
+        boolean exceeded = hasBudget && remainingBudget.compareTo(BigDecimal.ZERO) < 0;
+        String left = fmt(remainingBudget.abs());
+
+        return switch (lang) {
+            case "hi" -> {
+                String budgetPart = !hasBudget
+                        ? "आपने अभी तक मासिक बजट सेट नहीं किया है।"
+                        : exceeded
+                            ? "सावधान, आपका मासिक बजट " + left + " रुपये से अधिक हो गया है।"
+                            : "आपका शेष मासिक बजट " + left + " रुपये बचा है।";
+                yield "नमस्ते! आज आपने " + todayCount + " खर्चों में कुल " + today + " रुपये खर्च किए हैं। "
+                        + budgetPart + " बताइए, आप क्या करना चाहेंगे—खर्च जोड़ना, हटाना, आय जोड़ना, या एनालिटिक्स देखना?";
+            }
+            case "kn" -> {
+                String budgetPart = !hasBudget
+                        ? "ನೀವು ಇನ್ನೂ ಮಾಸಿಕ ಬಜೆಟ್ ಅನ್ನು ಹೊಂದಿಸಿಲ್ಲ."
+                        : exceeded
+                            ? "ಎಚ್ಚರಿಕೆ, ನಿಮ್ಮ ಮಾಸಿಕ ಬಜೆಟ್ " + left + " ರೂಪಾಯಿ ಮೀರಿದೆ."
+                            : "ನಿಮ್ಮ ಉಳಿದ ಮಾಸಿಕ ಬಜೆಟ್ " + left + " ರೂಪಾಯಿ ಇದೆ.";
+                yield "ನಮಸ್ಕಾರ! ಇಂದು ನೀವು " + today + " ರೂಪಾಯಿ ಖರ್ಚು ಮಾಡಿದ್ದೀರಿ. "
+                        + budgetPart + " ನೀವು ವೆಚ್ಚವನ್ನು ಸೇರಿಸಲು, ಅಳಿಸಲು, ಆದಾಯ ಸೇರಿಸಲು ಅಥವಾ ಅನಾಲಿಟಿಕ್ಸ್ ನೋಡಲು ಬಯಸುವಿರಾ?";
+            }
+            case "ta" -> {
+                String budgetPart = !hasBudget
+                        ? "நீங்கள் இன்னும் மாதாந்திர பட்ஜெட் அமைக்கவில்லை."
+                        : exceeded
+                            ? "எச்சரிக்கை, உங்கள் மாதாந்திர பட்ஜெட் " + left + " ரூபாய் தாண்டிவிட்டது."
+                            : "உங்கள் மீதமுள்ள மாதாந்திர பட்ஜெட் " + left + " ரூபாய்.";
+                yield "வணக்கம்! இன்று நீங்கள் " + today + " ரூபாய் செலவு செய்துள்ளீர்கள். "
+                        + budgetPart + " செலவைச் சேர்க்க வேண்டுமா, நீக்க வேண்டுமா, வருமானம் சேர்க்க வேண்டுமா, அல்லது பகுப்பாய்வைப் பார்க்க வேண்டுமா?";
+            }
+            case "te" -> {
+                String budgetPart = !hasBudget
+                        ? "మీరు ఇంకా నెలవారీ బడ్జెట్ సెట్ చేయలేదు."
+                        : exceeded
+                            ? "హెచ్చరిక, మీ నెలవారీ బడ్జెట్ " + left + " రూపాయలు మించిపోయింది."
+                            : "మీ మిగిలిన నెలవారీ బడ్జెట్ " + left + " రూపాయలు.";
+                yield "నమస్కారం! ఈరోజు మీరు " + today + " రూపాయలు ఖర్చు చేశారు. "
+                        + budgetPart + " మీరు ఖర్చు జోడించాలా, తొలగించాలా, ఆదాయం జోడించాలా లేదా అనలిటిక్స్ చూడాలా?";
+            }
+            default -> {
+                String budgetPart = !hasBudget
+                        ? "No monthly budget is set yet."
+                        : exceeded
+                            ? "Alert: your monthly budget is exceeded by " + left + " rupees."
+                            : "Your remaining monthly budget is " + left + " rupees.";
+                yield "Hello! Today you have spent " + today + " rupees across " + todayCount + (todayCount == 1 ? " transaction. " : " transactions. ")
+                        + budgetPart + " What would you like to do—add an expense, delete an entry, update income and allowance, or check analytics?";
+            }
+        };
+    }
 
     private String buildBriefingMessage(
             String lang,
