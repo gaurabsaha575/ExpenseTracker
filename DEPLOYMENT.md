@@ -13,7 +13,7 @@ This guide walks through deploying **SpendWise** with:
 2. Create or select your database (default: `neondb` or `spendwise`).
 3. From the Neon dashboard, copy your **host**, **database name**, **username**, and **password**, and build the JDBC URL:
    ```text
-   jdbc:postgresql://ep-sweet-union-bi3epb2f-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
+   
    ```
    *(Flyway will automatically run `V1__init_schema.sql`, `V2__seed_data.sql`, and `V3__innovative_features.sql` on first backend startup.)*
 
