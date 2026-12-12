@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -96,15 +96,18 @@ export function AppLayout() {
   });
 
   const alerts = budgets.filter((b) => b.alertLevel !== 'OK');
+  const exceededCount = alerts.filter((a) => a.alertLevel === 'EXCEEDED_100').length;
+  const notifiedExceededRef = useRef(0);
 
   useEffect(() => {
-    if (alerts.some((a) => a.alertLevel === 'EXCEEDED_100')) {
+    if (exceededCount > 0 && exceededCount !== notifiedExceededRef.current) {
+      notifiedExceededRef.current = exceededCount;
       triggerBudgetPushNotification(
         'SpendWise Budget Alert',
-        `You have exceeded ${alerts.filter((a) => a.alertLevel === 'EXCEEDED_100').length} monthly budget(s).`
+        `You have exceeded ${exceededCount} monthly budget(s).`
       ).catch(() => undefined);
     }
-  }, [alerts]);
+  }, [exceededCount]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
