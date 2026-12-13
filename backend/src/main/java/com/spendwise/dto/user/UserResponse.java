@@ -9,6 +9,7 @@ public record UserResponse(
         Long id,
         String fullName,
         String email,
+        String userCode,
         Role role,
         String currency,
         String themePreference,

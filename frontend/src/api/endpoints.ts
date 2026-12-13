@@ -173,10 +173,14 @@ export const analyticsApi = {
 
 export const groupsApi = {
   list: () => apiClient.get<SplitGroupSummary[]>('/groups').then((r) => r.data),
-  create: (payload: { name: string; description?: string; members: { name: string; upiId?: string }[] }) =>
+  lookup: (code: string) =>
+    apiClient
+      .get<{ fullName: string; userCode: string }>('/groups/lookup', { params: { code } })
+      .then((r) => r.data),
+  create: (payload: { name: string; description?: string; members: { name?: string; upiId?: string; userCode?: string }[] }) =>
     apiClient.post<SplitGroupSummary>('/groups', payload).then((r) => r.data),
   detail: (groupId: number) => apiClient.get<SplitGroupDetail>(`/groups/${groupId}`).then((r) => r.data),
-  addMember: (groupId: number, payload: { name: string; upiId?: string }) =>
+  addMember: (groupId: number, payload: { name?: string; upiId?: string; userCode?: string }) =>
     apiClient.post(`/groups/${groupId}/members`, payload).then((r) => r.data),
   addExpense: (
     groupId: number,
@@ -184,9 +188,10 @@ export const groupsApi = {
       paidByMemberId: number;
       title: string;
       amount: number;
-      splitType: 'EQUAL' | 'PERCENTAGE' | 'EXACT';
+      splitType: 'EQUAL' | 'PERCENTAGE' | 'EXACT' | 'SHARES';
       expenseDate: string;
       shares?: { memberId: number; value: number }[];
+      participantIds?: number[];
     }
   ) => apiClient.post(`/groups/${groupId}/expenses`, payload),
   settle: (groupId: number, payload: { fromMemberId: number; toMemberId: number; amount: number }) =>

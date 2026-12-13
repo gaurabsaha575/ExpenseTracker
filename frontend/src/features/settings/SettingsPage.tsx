@@ -1,3 +1,4 @@
+import { UserIdCard } from '@/components/common/UserIdCard';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -87,6 +88,8 @@ export function SettingsPage() {
           Customize your currency, theme, default allowance, and account security.
         </p>
       </div>
+
+      <UserIdCard />
 
       <Card>
         <CardHeader>

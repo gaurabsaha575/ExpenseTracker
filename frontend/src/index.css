@@ -63,6 +63,7 @@
       radial-gradient(44rem 24rem at -6% 6%, hsl(268 85% 62% / 0.06), transparent 70%);
     background-attachment: fixed;
     -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
   }
 
   h1, h2, h3 {

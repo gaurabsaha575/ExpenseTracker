@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface SplitGroupMemberRepository extends JpaRepository<SplitGroupMember, Long> {
     List<SplitGroupMember> findByGroupIdOrderByIdAsc(Long groupId);
+    boolean existsByGroupIdAndUserId(Long groupId, Long userId);
 }

@@ -54,6 +54,7 @@ public class AuthServiceImpl implements AuthService {
                 .email(normalizedEmail)
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .role(Role.USER)
+                .userCode(com.spendwise.util.UserCodes.generate(userRepository))
                 .currency(request.currency() != null && !request.currency().isBlank()
                         ? request.currency().trim().toUpperCase()
                         : "INR")

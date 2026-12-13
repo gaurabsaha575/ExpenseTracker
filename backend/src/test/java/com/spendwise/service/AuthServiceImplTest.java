@@ -64,7 +64,7 @@ class AuthServiceImplTest {
                 .build();
 
         userResponse = new UserResponse(
-                1L, "Priya Patel", "priya@college.edu", Role.USER, "INR",
+                1L, "Priya Patel", "priya@college.edu", "SWID-TEST12", Role.USER, "INR",
                 "system", BigDecimal.ZERO, BigDecimal.ZERO, false, LocalDateTime.now()
         );
     }

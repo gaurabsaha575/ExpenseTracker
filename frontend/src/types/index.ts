@@ -8,6 +8,7 @@ export interface User {
   id: number;
   fullName: string;
   email: string;
+  userCode?: string;
   role: Role;
   currency: string;
   themePreference: string;
@@ -229,23 +230,50 @@ export interface SplitGroupSummary {
   description?: string;
   memberCount: number;
   totalSpent: number;
+  owner: boolean;
+}
+
+export interface GroupMember {
+  id: number;
+  name: string;
+  upiId?: string | null;
+  netBalance: number;
+  userCode?: string | null;
+  linked: boolean;
+  you: boolean;
+}
+
+export interface GroupDebt {
+  fromMemberId: number;
+  fromName: string;
+  toMemberId: number;
+  toName: string;
+  toUpiId?: string | null;
+  amount: number;
+  upiDeepLink?: string | null;
+}
+
+export interface GroupActivity {
+  type: 'EXPENSE' | 'SETTLEMENT';
+  description: string;
+  amount: number;
+  timestamp: string;
+  yourShare?: number | null;
+  paidByYou: boolean;
 }
 
 export interface SplitGroupDetail {
   id: number;
   name: string;
   description?: string;
-  members: { id: number; name: string; upiId?: string; netBalance: number }[];
-  simplifiedDebts: {
-    fromMemberId: number;
-    fromName: string;
-    toMemberId: number;
-    toName: string;
-    toUpiId: string;
-    amount: number;
-    upiDeepLink: string;
-  }[];
-  activityFeed: { type: string; description: string; amount: number; timestamp: string }[];
+  members: GroupMember[];
+  simplifiedDebts: GroupDebt[];
+  activityFeed: GroupActivity[];
+  currentMemberId: number | null;
+  owner: boolean;
+  ownerName: string;
+  youOwe: number;
+  youAreOwed: number;
 }
 
 export interface ParentOverviewData {

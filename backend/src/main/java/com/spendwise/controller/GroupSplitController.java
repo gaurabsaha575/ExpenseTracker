@@ -33,6 +33,12 @@ public class GroupSplitController {
                 .body(groupSplitService.createGroup(SecurityUtils.getCurrentUserId(), req));
     }
 
+    @GetMapping("/lookup")
+    @Operation(summary = "Look up a SpendWise user by their unique ID before adding them to a group")
+    public ResponseEntity<UserLookupDto> lookup(@RequestParam String code) {
+        return ResponseEntity.ok(groupSplitService.lookupUser(code));
+    }
+
     @GetMapping("/{groupId}")
     @Operation(summary = "Get group details, simplified debts, UPI settle links, and activity feed")
     public ResponseEntity<GroupDetailDto> getGroupDetail(@PathVariable Long groupId) {

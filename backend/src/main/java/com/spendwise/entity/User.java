@@ -59,6 +59,9 @@ public class User {
     @Column(name = "upi_id", length = 100)
     private String upiId;
 
+    @Column(name = "user_code", unique = true, length = 12)
+    private String userCode;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

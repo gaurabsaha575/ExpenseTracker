@@ -432,7 +432,7 @@ export function AppLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main className="mx-auto w-full max-w-[1440px] min-w-0 flex-1 p-4 pb-28 sm:p-6 sm:pb-10 lg:p-8">
           <Outlet />
         </main>
       </div>
