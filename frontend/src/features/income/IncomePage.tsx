@@ -121,7 +121,7 @@ export function IncomePage() {
 
       <Card className="p-5 flex items-center justify-between bg-gradient-to-r from-emerald-500/10 via-card to-card border-success/20">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="text-sm font-medium text-muted-foreground">
             Total Recorded Income
           </p>
           <p className="text-2xl font-bold tabular-nums text-success mt-1">

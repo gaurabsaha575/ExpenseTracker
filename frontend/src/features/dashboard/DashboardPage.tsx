@@ -27,7 +27,7 @@ import {
 import { motion } from 'framer-motion';
 import { analyticsApi, budgetApi } from '@/api/endpoints';
 import { useAuth } from '@/context/AuthContext';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -151,55 +151,59 @@ export function DashboardPage() {
 
       {/* Safe-to-Spend Hero Card */}
       {safeToSpend && (
-        <div
-          className={`rounded-2xl border p-5 shadow-sm transition-colors ${
-            safeToSpend.status === 'RED'
-              ? 'border-destructive/40 bg-destructive/5'
-              : safeToSpend.status === 'AMBER'
-                ? 'border-warning/40 bg-warning/5'
-                : 'border-emerald-500/40 bg-emerald-500/5'
-          }`}
-        >
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Safe-to-Spend Today
-                </span>
-                <Badge
-                  variant={
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-600 via-violet-600 to-indigo-800 p-6 text-white shadow-elevated sm:p-8">
+          <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-fuchsia-400/20 blur-3xl" />
+          <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-md">
+              <div className="flex items-center gap-2 text-sm font-medium text-indigo-100">
+                Safe to spend today
+                <span
+                  className={cn(
+                    'rounded-full px-2.5 py-0.5 text-xs font-semibold',
                     safeToSpend.status === 'RED'
-                      ? 'destructive'
+                      ? 'bg-rose-400/25 text-rose-100'
                       : safeToSpend.status === 'AMBER'
-                        ? 'warning'
-                        : 'success'
-                  }
+                        ? 'bg-amber-300/25 text-amber-100'
+                        : 'bg-emerald-400/20 text-emerald-100'
+                  )}
                 >
-                  {safeToSpend.status}
-                </Badge>
+                  {safeToSpend.status === 'RED' ? 'Over limit' : safeToSpend.status === 'AMBER' ? 'Watch spending' : 'On track'}
+                </span>
               </div>
-              <p className="mt-1 text-3xl font-extrabold tabular-nums">
+              <p className="mt-2 text-5xl font-extrabold tracking-tight tabular-nums sm:text-6xl">
                 {formatCurrency(safeToSpend.dailyLimit, currency)}
-                <span className="text-sm font-medium text-muted-foreground"> / day</span>
+                <span className="ml-2 text-base font-medium text-indigo-200">per day</span>
               </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                Spent today: <strong>{formatCurrency(safeToSpend.spentToday, currency)}</strong> • Left today:{' '}
-                <strong>{formatCurrency(safeToSpend.remainingToday, currency)}</strong>
+              <p className="mt-3 text-sm text-indigo-100">
+                You have spent {formatCurrency(safeToSpend.spentToday, currency)} today and have{' '}
+                {formatCurrency(safeToSpend.remainingToday, currency)} left.
               </p>
+              <div
+                className="mt-4 h-2 w-full overflow-hidden rounded-full bg-white/20"
+                role="progressbar"
+                aria-label="Share of today's limit spent"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(safeToSpend.dailyLimit > 0 ? Math.min(100, (safeToSpend.spentToday / safeToSpend.dailyLimit) * 100) : 0)}
+              >
+                <div
+                  className="h-full rounded-full bg-white transition-all"
+                  style={{ width: `${safeToSpend.dailyLimit > 0 ? Math.min(100, (safeToSpend.spentToday / safeToSpend.dailyLimit) * 100) : 0}%` }}
+                />
+              </div>
             </div>
-            <div className="grid grid-cols-3 gap-3 text-xs">
-              <div className="rounded-xl border bg-card/80 px-3 py-2">
-                <p className="text-muted-foreground">Balance</p>
-                <p className="font-bold">{formatCurrency(safeToSpend.remainingBalance, currency)}</p>
-              </div>
-              <div className="rounded-xl border bg-card/80 px-3 py-2">
-                <p className="text-muted-foreground">Upcoming Bills</p>
-                <p className="font-bold">{formatCurrency(safeToSpend.upcomingRecurringBills, currency)}</p>
-              </div>
-              <div className="rounded-xl border bg-card/80 px-3 py-2">
-                <p className="text-muted-foreground">Days Left</p>
-                <p className="font-bold">{safeToSpend.daysUntilNextAllowance}d</p>
-              </div>
+            <div className="grid grid-cols-3 gap-3">
+              {[
+                { label: 'Balance', value: formatCurrency(safeToSpend.remainingBalance, currency) },
+                { label: 'Upcoming bills', value: formatCurrency(safeToSpend.upcomingRecurringBills, currency) },
+                { label: 'Days left', value: `${safeToSpend.daysUntilNextAllowance}d` },
+              ].map((tile) => (
+                <div key={tile.label} className="rounded-2xl bg-white/12 px-4 py-3 backdrop-blur-sm ring-1 ring-white/15">
+                  <p className="text-xs text-indigo-100">{tile.label}</p>
+                  <p className="mt-0.5 text-base font-bold tabular-nums">{tile.value}</p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -246,7 +250,7 @@ export function DashboardPage() {
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-sm font-medium text-muted-foreground">
                 Total Spent
               </span>
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
@@ -275,7 +279,7 @@ export function DashboardPage() {
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-sm font-medium text-muted-foreground">
                 Remaining Balance
               </span>
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -294,7 +298,7 @@ export function DashboardPage() {
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-sm font-medium text-muted-foreground">
                 Monthly Savings
               </span>
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-success/10 text-success">
@@ -316,7 +320,7 @@ export function DashboardPage() {
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-sm font-medium text-muted-foreground">
                 Top Category
               </span>
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-warning/10 text-warning">

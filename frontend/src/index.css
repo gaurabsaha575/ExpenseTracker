@@ -4,7 +4,7 @@
 
 @layer base {
   :root {
-    --background: 210 40% 98%;
+    --background: 228 45% 98%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
@@ -25,13 +25,13 @@
     --border: 214 32% 91%;
     --input: 214 32% 89%;
     --ring: 243 75% 59%;
-    --radius: 0.75rem;
+    --radius: 0.875rem;
   }
 
   .dark {
-    --background: 222 47% 7%;
+    --background: 232 45% 6%;
     --foreground: 210 40% 96%;
-    --card: 222 47% 10%;
+    --card: 232 40% 9.5%;
     --card-foreground: 210 40% 96%;
     --primary: 243 82% 67%;
     --primary-foreground: 0 0% 100%;
@@ -58,7 +58,22 @@
 
   body {
     @apply bg-background text-foreground font-sans;
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    background-image:
+      radial-gradient(60rem 28rem at 90% -8%, hsl(var(--primary) / 0.10), transparent 70%),
+      radial-gradient(44rem 24rem at -6% 6%, hsl(268 85% 62% / 0.06), transparent 70%);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3 {
+    letter-spacing: -0.02em;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 

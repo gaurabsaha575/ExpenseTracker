@@ -38,21 +38,46 @@ import { OnboardingModal } from '@/features/auth/OnboardingModal';
 import { AiVoiceAssistant } from '@/features/assistant/AiVoiceAssistant';
 import { syncOfflineExpenses, triggerBudgetPushNotification } from '@/lib/pwa';
 
-const NAV_ITEMS = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/expenses', label: 'Expenses', icon: Receipt },
-  { to: '/income', label: 'Income & Allowance', icon: Wallet },
-  { to: '/budgets', label: 'Budgets', icon: PiggyBank },
-  { to: '/groups', label: 'Group Splits', icon: Users },
-  { to: '/parent', label: 'Parent Mode', icon: Shield },
-  { to: '/import', label: 'Import CSV / SMS', icon: FileSpreadsheet },
-  { to: '/goals', label: 'Savings Goals', icon: Target },
-  { to: '/simulator', label: 'What-If Simulator', icon: Sliders },
-  { to: '/wrapped', label: 'Monthly Wrapped', icon: Sparkles },
-  { to: '/gamification', label: 'Streaks & Badges', icon: Trophy },
-  { to: '/categories', label: 'Categories', icon: Tag },
-  { to: '/reports', label: 'Analytics', icon: BarChart3 },
-  { to: '/settings', label: 'Settings', icon: Settings },
+const NAV_GROUPS = [
+  {
+    label: 'Overview',
+    items: [
+      { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { to: '/reports', label: 'Analytics', icon: BarChart3 },
+    ],
+  },
+  {
+    label: 'Money',
+    items: [
+      { to: '/expenses', label: 'Expenses', icon: Receipt },
+      { to: '/income', label: 'Income & Allowance', icon: Wallet },
+      { to: '/budgets', label: 'Budgets', icon: PiggyBank },
+      { to: '/goals', label: 'Savings Goals', icon: Target },
+      { to: '/import', label: 'Import CSV / SMS', icon: FileSpreadsheet },
+    ],
+  },
+  {
+    label: 'Together',
+    items: [
+      { to: '/groups', label: 'Group Splits', icon: Users },
+      { to: '/parent', label: 'Parent Mode', icon: Shield },
+    ],
+  },
+  {
+    label: 'Insights',
+    items: [
+      { to: '/simulator', label: 'What-If Simulator', icon: Sliders },
+      { to: '/wrapped', label: 'Monthly Wrapped', icon: Sparkles },
+      { to: '/gamification', label: 'Streaks & Badges', icon: Trophy },
+    ],
+  },
+  {
+    label: 'Manage',
+    items: [
+      { to: '/categories', label: 'Categories', icon: Tag },
+      { to: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ];
 
 export function AppLayout() {
@@ -123,10 +148,10 @@ export function AppLayout() {
 
   const SidebarContent = ({ isMobile = false }: { isMobile?: boolean }) => (
     <div className="flex h-full flex-col justify-between py-4">
-      <div>
+      <div className="min-h-0 flex-1 overflow-y-auto pb-3">
         <div className={cn('flex items-center gap-3 px-4 mb-6', collapsed && !isMobile && 'justify-center px-2')}>
           <Link to="/dashboard" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-primary-foreground shadow-glow">
               <CreditCard className="h-5 w-5" />
             </div>
             {(!collapsed || isMobile) && (
@@ -138,30 +163,54 @@ export function AppLayout() {
           </Link>
         </div>
 
-        <nav className="space-y-1 px-2.5" aria-label="Main navigation">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                onClick={() => isMobile && setMobileOpen(false)}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all',
-                    isActive
-                      ? 'bg-primary text-primary-foreground shadow-sm'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                    collapsed && !isMobile && 'justify-center px-2'
-                  )
-                }
-                title={collapsed && !isMobile ? item.label : undefined}
-              >
-                <Icon className="h-4.5 w-4.5 shrink-0" />
-                {(!collapsed || isMobile) && <span>{item.label}</span>}
-              </NavLink>
-            );
-          })}
+        <nav className="px-2.5" aria-label="Main navigation">
+          {NAV_GROUPS.map((group, gi) => (
+            <div key={group.label} className={cn(gi > 0 && 'mt-4')}>
+              {(!collapsed || isMobile) ? (
+                <p className="px-3 pb-1.5 text-xs font-semibold text-muted-foreground/80">{group.label}</p>
+              ) : (
+                gi > 0 && <div className="mx-3 mb-2 border-t" />
+              )}
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => isMobile && setMobileOpen(false)}
+                      className={({ isActive }) =>
+                        cn(
+                          'group flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all',
+                          isActive
+                            ? 'bg-accent text-accent-foreground'
+                            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                          collapsed && !isMobile && 'justify-center px-2'
+                        )
+                      }
+                      title={collapsed && !isMobile ? item.label : undefined}
+                    >
+                      {({ isActive }) => (
+                        <>
+                          <span
+                            className={cn(
+                              'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors',
+                              isActive
+                                ? 'bg-primary text-primary-foreground shadow-glow'
+                                : 'bg-muted/70 text-muted-foreground group-hover:text-foreground'
+                            )}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </span>
+                          {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
+                        </>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
       </div>
 

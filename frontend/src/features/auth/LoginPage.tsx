@@ -55,6 +55,7 @@ export function LoginPage() {
     <div className="min-h-screen grid lg:grid-cols-2 bg-background">
       {/* Left Branding Panel */}
       <div className="hidden lg:flex flex-col justify-between bg-gradient-to-br from-indigo-600 via-violet-600 to-indigo-800 p-12 text-white relative overflow-hidden">
+        <div className="absolute inset-0 opacity-[0.12] [background-image:radial-gradient(white_1px,transparent_1px)] [background-size:22px_22px]" />
         <div className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-white/10 blur-3xl" />
         <div className="absolute -left-24 -bottom-24 h-80 w-80 rounded-full bg-violet-400/20 blur-3xl" />
 
