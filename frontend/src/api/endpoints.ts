@@ -25,6 +25,13 @@ import type {
   SplitGroupSummary,
   User,
   WrappedData,
+  FriendsOverview,
+  FriendProfilePreview,
+  ChatConversation,
+  ChatMessage,
+  SavingsAccount,
+  SavingsTransaction,
+  SavingsSummary,
 } from '@/types';
 
 export interface ExpenseFilters {
@@ -197,6 +204,52 @@ export const groupsApi = {
   settle: (groupId: number, payload: { fromMemberId: number; toMemberId: number; amount: number }) =>
     apiClient.post(`/groups/${groupId}/settle`, payload),
 };
+
+export const friendsApi = {
+  overview: () => apiClient.get<FriendsOverview>('/friends').then((r) => r.data),
+  preview: (code: string) =>
+    apiClient.get<FriendProfilePreview>('/friends/preview', { params: { code } }).then((r) => r.data),
+  request: (code: string) => apiClient.post<FriendProfilePreview>('/friends/request', { code }).then((r) => r.data),
+  accept: (id: number) => apiClient.post(`/friends/${id}/accept`),
+  decline: (id: number) => apiClient.post(`/friends/${id}/decline`),
+  remove: (id: number) => apiClient.delete(`/friends/${id}`),
+};
+
+export const chatApi = {
+  conversations: () => apiClient.get<ChatConversation[]>('/chat/conversations').then((r) => r.data),
+  messages: (groupId: number, after?: number) =>
+    apiClient.get<ChatMessage[]>(`/chat/groups/${groupId}/messages`, { params: after ? { after } : {} }).then((r) => r.data),
+  send: (groupId: number, payload: { content: string; clientId: string }) =>
+    apiClient.post<ChatMessage>(`/chat/groups/${groupId}/messages`, payload).then((r) => r.data),
+};
+
+export const savingsApi = {
+  summary: () => apiClient.get<SavingsSummary>('/savings').then((r) => r.data),
+  createAccount: (payload: { name: string; accountType: string; openingBalance?: number; notes?: string }) =>
+    apiClient.post<SavingsAccount>('/savings/accounts', payload).then((r) => r.data),
+  updateAccount: (id: number, payload: { name: string; accountType: string; notes?: string }) =>
+    apiClient.put<SavingsAccount>(`/savings/accounts/${id}`, payload).then((r) => r.data),
+  deleteAccount: (id: number) => apiClient.delete(`/savings/accounts/${id}`),
+  transactions: (accountId?: number) =>
+    apiClient
+      .get<SavingsTransaction[]>('/savings/transactions', { params: { limit: 100, ...(accountId ? { accountId } : {}) } })
+      .then((r) => r.data),
+  addTransaction: (payload: SavingsTxnPayload) => apiClient.post<SavingsTransaction>('/savings/transactions', payload).then((r) => r.data),
+  updateTransaction: (id: number, payload: SavingsTxnPayload) =>
+    apiClient.put<SavingsTransaction>(`/savings/transactions/${id}`, payload).then((r) => r.data),
+  deleteTransaction: (id: number) => apiClient.delete(`/savings/transactions/${id}`),
+};
+
+export interface SavingsTxnPayload {
+  accountId: number;
+  type: 'DEPOSIT' | 'WITHDRAWAL';
+  amount: number;
+  title: string;
+  place?: string;
+  date: string;
+  recordAsExpense?: boolean;
+  categoryId?: number;
+}
 
 export const parentApi = {
   overview: () => apiClient.get<ParentOverviewData>('/parent/overview').then((r) => r.data),

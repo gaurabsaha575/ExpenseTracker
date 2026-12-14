@@ -24,3 +24,33 @@
 
 ## How to apply
     git add . && git commit -m "Unique user IDs, shared group splits, mobile UI" && git push origin main
+
+---
+
+# Update 3: Friends, Trip Chat, Savings
+
+## Unique ID everywhere
+- ID chip on the Dashboard, in the top-right profile menu (with Copy), on Friends, Group Splits and Settings.
+- Existing accounts get their ID automatically (start-up back-fill, and again the first time they open the app).
+
+## Friends (new page)
+- Invite link `https://<your-site>/add-friend/SWID-XXXXXX`, shared with one tap on WhatsApp (also Copy ID / Copy link / system share).
+- Opening the link sends the friend to login or register first, then back to the request screen.
+- Friend requests with accept / decline / cancel, plus in-app notifications.
+- Group Splits and Trip Chat let you pick people straight from your friends list.
+
+## Trip Chat (new page)
+- Group chat per trip group; create a trip group and pick friends in one step.
+- Offline-safe: messages are saved on the phone and sent automatically when the network returns;
+  the server ignores duplicates, and the last messages stay readable offline.
+- Messages arrive within a few seconds (polling). Unread dot on chats.
+
+## Savings (new page)
+- Accounts: Bank, Cash, Wallet, UPI, Fixed deposit, Other, each with a balance.
+- "I spent" deducts from the chosen account (what, where, when). Balance can never go negative.
+- Optional "also add to my expenses" keeps the dashboard and budgets accurate.
+- Edit or delete a transaction and the balance is corrected automatically.
+
+## Backend
+- Flyway V5 migration (friendships, group_messages, savings_accounts, savings_transactions).
+- New endpoints: /api/v1/friends, /api/v1/chat, /api/v1/savings (see Swagger).

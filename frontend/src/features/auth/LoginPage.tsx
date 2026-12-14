@@ -37,7 +37,9 @@ export function LoginPage() {
     try {
       await login(data.email, data.password);
       toast.success('Welcome back!');
-      navigate('/dashboard');
+      const target = sessionStorage.getItem('spendwise_redirect');
+      sessionStorage.removeItem('spendwise_redirect');
+      navigate(target && target.startsWith('/') ? target : '/dashboard');
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Invalid email or password'));
     } finally {

@@ -27,6 +27,7 @@ import {
 import { motion } from 'framer-motion';
 import { analyticsApi, budgetApi } from '@/api/endpoints';
 import { useAuth } from '@/context/AuthContext';
+import { IdPill } from '@/components/common/IdPill';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -113,6 +114,7 @@ export function DashboardPage() {
           <p className="text-sm text-muted-foreground">
             Financial overview for {MONTHS[month - 1]} {year}
           </p>
+          <IdPill />
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

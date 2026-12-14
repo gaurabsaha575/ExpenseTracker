@@ -35,9 +35,15 @@ public class UserServiceImpl implements UserService {
     private final UserMapper userMapper;
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public UserResponse getCurrentUser(Long userId) {
-        return userMapper.toResponse(findUser(userId));
+        User user = findUser(userId);
+        if (user.getUserCode() == null || user.getUserCode().isBlank()) {
+            // Accounts created before unique IDs existed get theirs the first time they open the app.
+            user.setUserCode(com.spendwise.util.UserCodes.generate(userRepository));
+            user = userRepository.save(user);
+        }
+        return userMapper.toResponse(user);
     }
 
     @Override

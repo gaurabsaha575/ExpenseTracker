@@ -3,6 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
+import { FriendsPage } from '@/features/friends/FriendsPage';
+import { AddFriendPage } from '@/features/friends/AddFriendPage';
+import { ChatPage } from '@/features/chat/ChatPage';
+import { SavingsPage } from '@/features/savings/SavingsPage';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { LoginPage } from '@/features/auth/LoginPage';
@@ -55,6 +59,10 @@ export function App() {
                   <Route path="/categories" element={<CategoriesPage />} />
                   <Route path="/reports" element={<ReportsPage />} />
                   <Route path="/groups" element={<GroupsPage />} />
+                  <Route path="/friends" element={<FriendsPage />} />
+                  <Route path="/add-friend/:code" element={<AddFriendPage />} />
+                  <Route path="/chat" element={<ChatPage />} />
+                  <Route path="/savings" element={<SavingsPage />} />
                   <Route path="/parent" element={<ParentModePage />} />
                   <Route path="/import" element={<ImportPage />} />
                   <Route path="/simulator" element={<SimulatorPage />} />

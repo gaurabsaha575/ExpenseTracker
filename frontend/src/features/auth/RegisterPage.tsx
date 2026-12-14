@@ -39,7 +39,9 @@ export function RegisterPage() {
     try {
       await registerUser(data.fullName, data.email, data.password, data.currency);
       toast.success('Account created! Let’s set up your monthly budget.');
-      navigate('/dashboard');
+      const target = sessionStorage.getItem('spendwise_redirect');
+      sessionStorage.removeItem('spendwise_redirect');
+      navigate(target && target.startsWith('/') ? target : '/dashboard');
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Registration failed'));
     } finally {

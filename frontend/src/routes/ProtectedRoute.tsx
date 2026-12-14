@@ -1,9 +1,10 @@
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Skeleton } from '@/components/ui/Skeleton';
 
 export function ProtectedRoute() {
   const { isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
 
   if (isLoading) {
     return (
@@ -24,6 +25,8 @@ export function ProtectedRoute() {
   }
 
   if (!isAuthenticated) {
+    // Remember where the user wanted to go (for example a friend invite link) and return there after login.
+    sessionStorage.setItem('spendwise_redirect', location.pathname + location.search);
     return <Navigate to="/login" replace />;
   }
 

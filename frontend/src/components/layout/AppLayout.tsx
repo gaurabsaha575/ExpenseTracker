@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
@@ -9,9 +9,11 @@ import {
   CreditCard,
   Download,
   FileSpreadsheet,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageCircle,
   Moon,
   PiggyBank,
   Receipt,
@@ -24,6 +26,7 @@ import {
   Tag,
   Target,
   Trophy,
+  UserPlus,
   Users,
   Wallet,
   X,
@@ -52,6 +55,7 @@ const NAV_GROUPS = [
       { to: '/expenses', label: 'Expenses', icon: Receipt },
       { to: '/income', label: 'Income & Allowance', icon: Wallet },
       { to: '/budgets', label: 'Budgets', icon: PiggyBank },
+      { to: '/savings', label: 'Savings', icon: Landmark },
       { to: '/goals', label: 'Savings Goals', icon: Target },
       { to: '/import', label: 'Import CSV / SMS', icon: FileSpreadsheet },
     ],
@@ -59,6 +63,8 @@ const NAV_GROUPS = [
   {
     label: 'Together',
     items: [
+      { to: '/friends', label: 'Friends', icon: UserPlus },
+      { to: '/chat', label: 'Trip Chat', icon: MessageCircle },
       { to: '/groups', label: 'Group Splits', icon: Users },
       { to: '/parent', label: 'Parent Mode', icon: Shield },
     ],
@@ -84,6 +90,7 @@ export function AppLayout() {
   const { user, logout } = useAuth();
   const { resolvedTheme, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
 
   const [collapsed, setCollapsed] = useState(false);
@@ -402,7 +409,7 @@ export function AppLayout() {
                 </div>
                 <div className="hidden sm:block text-left">
                   <p className="text-xs font-semibold leading-none">{user?.fullName}</p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">{user?.currency}</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">{user?.userCode ?? user?.currency}</p>
                 </div>
               </button>
 
@@ -411,6 +418,20 @@ export function AppLayout() {
                   <div className="px-2.5 py-2 border-b mb-1">
                     <p className="text-xs font-semibold truncate">{user?.fullName}</p>
                     <p className="text-[11px] text-muted-foreground truncate">{user?.email}</p>
+                    {user?.userCode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(user.userCode ?? '').then(
+                            () => toast.success('SpendWise ID copied'),
+                            () => toast.error('Could not copy')
+                          );
+                        }}
+                        className="mt-1.5 inline-flex w-full items-center justify-between rounded-md bg-primary/10 px-2 py-1 text-[11px] font-semibold tabular-nums text-primary"
+                      >
+                        {user.userCode} <span>Copy</span>
+                      </button>
+                    )}
                   </div>
                   <Link
                     to="/settings"
@@ -438,7 +459,7 @@ export function AppLayout() {
       </div>
 
       {user && !user.onboardingCompleted && <OnboardingModal />}
-      {user && <AiVoiceAssistant />}
+      {user && location.pathname !== '/chat' && <AiVoiceAssistant />}
     </div>
   );
 }

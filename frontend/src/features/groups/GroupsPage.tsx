@@ -3,7 +3,7 @@ import { isAxiosError } from 'axios';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ExternalLink, Plus, Receipt, Search, UserPlus, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { groupsApi } from '@/api/endpoints';
+import { friendsApi, groupsApi } from '@/api/endpoints';
 import { useAuth } from '@/context/AuthContext';
 import { cn, formatCurrency, formatDate, getInitials } from '@/lib/utils';
 import type { GroupDebt, SplitGroupDetail } from '@/types';
@@ -69,6 +69,8 @@ export function GroupsPage() {
   const [participants, setParticipants] = useState<number[] | null>(null);
 
   const { data: groups = [] } = useQuery({ queryKey: ['groups'], queryFn: groupsApi.list });
+  const { data: friendsData } = useQuery({ queryKey: ['friends'], queryFn: friendsApi.overview });
+  const friendList = friendsData?.friends ?? [];
   const activeGroupId = selectedId ?? groups[0]?.id ?? null;
 
   const { data: detail } = useQuery({
@@ -230,6 +232,9 @@ export function GroupsPage() {
     }
   };
 
+  const toggleFriend = (f: FriendPreview) =>
+    setPendingFriends((prev) => (prev.some((x) => x.userCode === f.userCode) ? prev.filter((x) => x.userCode !== f.userCode) : [...prev, f]));
+
   const toggleParticipant = (id: number) => {
     const current = participants ?? members.map((m) => m.id);
     setParticipants(current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
@@ -313,6 +318,30 @@ export function GroupsPage() {
                       </div>
                     )}
                   </div>
+                  {friendList.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-xs font-medium text-muted-foreground">Or pick from your friends</p>
+                      <div className="flex flex-wrap gap-2">
+                        {friendList.map((f) => {
+                          const on = pendingFriends.some((x) => x.userCode === f.userCode);
+                          return (
+                            <button
+                              key={f.userId}
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() => toggleFriend({ userCode: f.userCode, fullName: f.fullName })}
+                              className={cn(
+                                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition',
+                                on ? 'border-primary bg-primary/10 text-primary' : 'bg-background text-muted-foreground'
+                              )}
+                            >
+                              {on && <Check className="h-3 w-3" />} {f.fullName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <div>
                     <p className="mb-1.5 text-xs font-medium text-muted-foreground">Friends without an account (optional)</p>
                     <input
@@ -568,6 +597,26 @@ export function GroupsPage() {
                             </Button>
                           </div>
                         )}
+                      </div>
+                    )}
+                    {!guestMode && detail && friendList.filter((f) => !detail.members.some((m) => m.userCode === f.userCode)).length > 0 && (
+                      <div>
+                        <p className="mb-1.5 text-xs font-medium text-muted-foreground">Add from your friends</p>
+                        <div className="flex flex-wrap gap-2">
+                          {friendList
+                            .filter((f) => !detail.members.some((m) => m.userCode === f.userCode))
+                            .map((f) => (
+                              <button
+                                key={f.userId}
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleAddMember({ userCode: f.userCode })}
+                                className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-xs font-medium transition hover:border-primary hover:text-primary"
+                              >
+                                <Plus className="h-3 w-3" /> {f.fullName}
+                              </button>
+                            ))}
+                        </div>
                       </div>
                     )}
                     <button type="button" className="text-xs font-semibold text-primary" onClick={() => setGuestMode((v) => !v)}>

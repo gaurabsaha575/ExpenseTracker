@@ -325,3 +325,81 @@ export interface SavingsGoalData {
   monthsRemaining: number;
   requiredMonthlyContribution: number;
 }
+
+export interface FriendEntry {
+  friendshipId: number;
+  userId: number;
+  fullName: string;
+  userCode: string;
+  since: string;
+}
+
+export interface FriendRequestEntry {
+  id: number;
+  userId: number;
+  fullName: string;
+  userCode: string;
+  createdAt: string;
+}
+
+export interface FriendsOverview {
+  friends: FriendEntry[];
+  incoming: FriendRequestEntry[];
+  outgoing: FriendRequestEntry[];
+}
+
+export interface FriendProfilePreview {
+  fullName: string;
+  userCode: string;
+  relation: 'SELF' | 'FRIENDS' | 'REQUEST_SENT' | 'REQUEST_RECEIVED' | 'NONE';
+  requestId: number | null;
+}
+
+export interface ChatConversation {
+  groupId: number;
+  name: string;
+  memberCount: number;
+  lastMessageId: number | null;
+  lastMessage: string | null;
+  lastSender: string | null;
+  lastAt: string | null;
+}
+
+export interface ChatMessage {
+  id: number;
+  senderId: number;
+  senderName: string;
+  content: string;
+  clientId: string | null;
+  createdAt: string;
+  mine: boolean;
+}
+
+export type SavingsAccountType = 'BANK' | 'CASH' | 'WALLET' | 'UPI' | 'FD' | 'OTHER';
+
+export interface SavingsAccount {
+  id: number;
+  name: string;
+  accountType: SavingsAccountType;
+  balance: number;
+  notes?: string | null;
+}
+
+export interface SavingsTransaction {
+  id: number;
+  accountId: number;
+  accountName: string;
+  accountType: SavingsAccountType;
+  type: 'DEPOSIT' | 'WITHDRAWAL';
+  amount: number;
+  title: string;
+  place?: string | null;
+  date: string;
+  linkedExpense: boolean;
+}
+
+export interface SavingsSummary {
+  totalSavings: number;
+  spentThisMonth: number;
+  accounts: SavingsAccount[];
+}
