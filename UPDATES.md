@@ -65,3 +65,21 @@
   Android/Chrome/Edge: one-tap Install. iPhone: step-by-step Add to Home Screen. Other browsers: short instructions.
 - Service worker v2: app shell saved for offline use, new versions load automatically, API calls are never cached.
 - Verified in Chromium: no installability errors, app shell opens offline.
+
+---
+
+# Update 5: Chat that works without internet
+
+- **Nearby mode** (Trip Chat, "Nearby" button): phones chat directly with each other with no internet and no server.
+  They only need the same Wi-Fi or one person's phone hotspot (a hotspot works without mobile data).
+  One phone hosts and shows a QR code, friends scan it and show their reply QR back (or copy/paste the code).
+  The host relays messages so everyone in the room receives them.
+- Messages sent while nearby are also saved in the outbox and uploaded when the internet returns; the server and
+  the nearby copy are merged by message id, so nothing shows twice.
+- **Offline login fix**: opening the app with no internet no longer signs you out. The saved profile is used and you only
+  sign out if the server says your login expired.
+- Chat times now convert correctly to your local time.
+- Verified in Chromium: pairing over a local connection, two-way messages with the internet fully cut, QR codes decode
+  to the exact code, and the app opens offline and stays signed in.
+- Needs a real-phone check: some Wi-Fi networks block devices from seeing each other (client isolation). Phone hotspots
+  normally allow it. This is a browser feature, so true no-Wi-Fi chat (Bluetooth) would need a native Android app.

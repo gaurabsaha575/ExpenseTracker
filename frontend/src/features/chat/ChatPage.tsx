@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Clock, MessageCircle, Plus, Send, Users, WifiOff, X } from 'lucide-react';
+import { ArrowLeft, Check, Clock, MessageCircle, Plus, Radio, Send, Users, WifiOff, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { chatApi, friendsApi, groupsApi } from '@/api/endpoints';
@@ -9,6 +9,8 @@ import { useAuth } from '@/context/AuthContext';
 import { cn, getInitials } from '@/lib/utils';
 import type { ChatConversation, ChatMessage } from '@/types';
 import { Button } from '@/components/ui/Button';
+import { nearby, useNearbyStatus, type NearbyMessage } from './nearby';
+import { NearbyPanel } from './NearbyPanel';
 
 /* ------------------------------------------------------------------ storage */
 
@@ -47,14 +49,56 @@ function newClientId(): string {
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/* --------------------------------------------------------------- time helpers */
+
+/** The server sends times without a zone (UTC). Treat them as UTC so they show correctly in local time. */
+function parseServerTime(iso: string): number {
+  const trimmed = iso.replace(/(\.\d{3})\d+/, '$1');
+  const hasZone = /(Z|[+-]\d{2}:?\d{2})$/.test(trimmed);
+  return Date.parse(hasZone ? trimmed : `${trimmed}Z`);
+}
+
+function timeLabel(at: number | string) {
+  const ms = typeof at === 'number' ? at : parseServerTime(at);
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function dayLabel(ms: number) {
+  const d = new Date(ms);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return 'Today';
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 /* --------------------------------------------------------------- sync hook */
 
+type DisplayState = 'sent' | 'pending' | 'nearby';
+
+interface DisplayMsg {
+  key: string;
+  senderId: number;
+  senderName: string;
+  content: string;
+  at: number;
+  mine: boolean;
+  state: DisplayState;
+}
+
+const nearbyKey = (groupId: number) => `spendwise_chat_nearby_${groupId}`;
+
 /**
- * Messages are written to a local outbox first and sent when the network allows, so people can keep typing
- * on a bad connection. The server de-duplicates by clientId, so retries never create double messages.
+ * Messages are written to a local outbox first and sent when the network allows. When phones are paired in
+ * Nearby mode they also exchange messages directly. Every message has a client generated id, so the same
+ * message arriving by Nearby and later from the server is shown once.
  */
-function useChatRoom(groupId: number | null) {
+function useChatRoom(groupId: number | null, me: { id: number; name: string } | null) {
+  const meId = me?.id ?? null;
+  const meName = me?.name ?? 'You';
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [nearbyMsgs, setNearbyMsgs] = useState<NearbyMessage[]>([]);
   const [outbox, setOutbox] = useState<OutboxItem[]>(() => readJson<OutboxItem[]>(OUTBOX_KEY, []));
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
   const lastIdRef = useRef(0);
@@ -63,13 +107,29 @@ function useChatRoom(groupId: number | null) {
   useEffect(() => {
     if (!groupId) {
       setMessages([]);
+      setNearbyMsgs([]);
       lastIdRef.current = 0;
       return;
     }
     const cached = readJson<ChatMessage[]>(cacheKey(groupId), []);
     setMessages(cached);
+    setNearbyMsgs(readJson<NearbyMessage[]>(nearbyKey(groupId), []));
     lastIdRef.current = cached.length ? cached[cached.length - 1].id : 0;
   }, [groupId]);
+
+  // Messages that arrive directly from nearby phones.
+  useEffect(() => {
+    if (!groupId) return;
+    return nearby.onMessage((m) => {
+      if (m.groupId !== groupId || m.senderId === meId) return;
+      setNearbyMsgs((prev) => {
+        if (prev.some((p) => p.clientId === m.clientId)) return prev;
+        const next = [...prev, m].slice(-200);
+        writeJson(nearbyKey(groupId), next);
+        return next;
+      });
+    });
+  }, [groupId, meId]);
 
   const merge = useCallback(
     (incoming: ChatMessage[]) => {
@@ -82,6 +142,15 @@ function useChatRoom(groupId: number | null) {
         lastIdRef.current = next[next.length - 1].id;
         return next;
       });
+      // Anything the server now has no longer needs its nearby copy.
+      const confirmed = new Set(incoming.map((m) => m.clientId).filter(Boolean) as string[]);
+      if (confirmed.size) {
+        setNearbyMsgs((prev) => {
+          const next = prev.filter((p) => !confirmed.has(p.clientId));
+          if (next.length !== prev.length) writeJson(nearbyKey(groupId), next);
+          return next.length !== prev.length ? next : prev;
+        });
+      }
     },
     [groupId]
   );
@@ -124,7 +193,7 @@ function useChatRoom(groupId: number | null) {
       if (rows.length) merge(rows);
       setOnline(true);
     } catch {
-      /* offline or temporary server error: the cached copy stays on screen */
+      /* offline or temporary server error: the saved copy stays on screen */
     }
   }, [groupId, merge]);
 
@@ -160,45 +229,61 @@ function useChatRoom(groupId: number | null) {
       const next = [...readJson<OutboxItem[]>(OUTBOX_KEY, []), item];
       writeJson(OUTBOX_KEY, next);
       setOutbox(next);
+      if (meId !== null && nearby.isActiveFor(groupId)) {
+        nearby.send({ clientId: item.clientId, groupId, senderId: meId, senderName: meName, content, createdAt: item.createdAt });
+      }
       void flush();
     },
-    [groupId, flush]
+    [groupId, flush, meId, meName]
   );
 
-  const pending = useMemo(() => outbox.filter((o) => o.groupId === groupId), [outbox, groupId]);
-  return { messages, pending, send, online };
-}
+  const items = useMemo<DisplayMsg[]>(() => {
+    const serverClientIds = new Set(messages.map((m) => m.clientId).filter(Boolean) as string[]);
+    const list: DisplayMsg[] = messages.map((m) => ({
+      key: `s${m.id}`,
+      senderId: m.senderId,
+      senderName: m.senderName,
+      content: m.content,
+      at: parseServerTime(m.createdAt),
+      mine: m.mine,
+      state: 'sent',
+    }));
+    nearbyMsgs
+      .filter((m) => !serverClientIds.has(m.clientId))
+      .forEach((m) =>
+        list.push({ key: `n${m.clientId}`, senderId: m.senderId, senderName: m.senderName, content: m.content, at: Date.parse(m.createdAt), mine: false, state: 'nearby' })
+      );
+    outbox
+      .filter((o) => o.groupId === groupId && !serverClientIds.has(o.clientId))
+      .forEach((o) =>
+        list.push({ key: `p${o.clientId}`, senderId: meId ?? 0, senderName: meName, content: o.content, at: Date.parse(o.createdAt), mine: true, state: 'pending' })
+      );
+    return list.sort((a, b) => a.at - b.at);
+  }, [messages, nearbyMsgs, outbox, groupId, meId, meName]);
 
-/* ----------------------------------------------------------------- helpers */
-
-function timeLabel(iso: string) {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
-function dayLabel(iso: string) {
-  const d = new Date(iso);
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  if (d.toDateString() === today.toDateString()) return 'Today';
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+  return { items, send, online, lastServerId: messages.length ? messages[messages.length - 1].id : 0 };
 }
 
 /* -------------------------------------------------------------------- room */
 
 function ChatRoom({ conversation, onBack }: { conversation: ChatConversation; onBack: () => void }) {
-  const { messages, pending, send, online } = useChatRoom(conversation.groupId);
+  const { user } = useAuth();
+  const me = useMemo(() => (user ? { id: user.id, name: user.fullName } : null), [user]);
+  const { items, send, online, lastServerId } = useChatRoom(conversation.groupId, me);
+  const nearbyStatus = useNearbyStatus();
+  const nearbyHere = nearbyStatus.role !== null && nearbyStatus.groupId === conversation.groupId;
+  const nearbyLive = nearbyHere && nearbyStatus.connectedCount > 0;
+  const [showNearby, setShowNearby] = useState(false);
   const [text, setText] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length, pending.length]);
+  }, [items.length]);
 
   useEffect(() => {
-    if (messages.length) writeJson(seenKey(conversation.groupId), messages[messages.length - 1].id);
-  }, [messages, conversation.groupId]);
+    if (lastServerId) writeJson(seenKey(conversation.groupId), lastServerId);
+  }, [lastServerId, conversation.groupId]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -216,9 +301,10 @@ function ChatRoom({ conversation, onBack }: { conversation: ChatConversation; on
   };
 
   let lastDay = '';
+  let lastSender = -1;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-3 border-b px-3 py-3 sm:px-4">
+      <div className="flex items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
         <button type="button" onClick={onBack} aria-label="Back to chats" className="rounded-lg p-2 hover:bg-muted md:hidden">
           <ArrowLeft className="h-5 w-5" />
         </button>
@@ -227,32 +313,52 @@ function ChatRoom({ conversation, onBack }: { conversation: ChatConversation; on
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{conversation.name}</p>
-          <p className="text-xs text-muted-foreground">{conversation.memberCount} members</p>
+          <p className="text-xs text-muted-foreground">
+            {conversation.memberCount} members
+            {nearbyLive ? ` · ${nearbyStatus.connectedCount} nearby` : ''}
+          </p>
         </div>
-        <Link to="/groups" className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10">
+        <button
+          type="button"
+          onClick={() => setShowNearby((v) => !v)}
+          aria-pressed={showNearby}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition',
+            nearbyLive ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'text-primary hover:bg-primary/10'
+          )}
+        >
+          <Radio className="h-4 w-4" /> Nearby
+        </button>
+        <Link to="/groups" className="hidden rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10 sm:inline-flex">
           Split bills
         </Link>
       </div>
 
+      {showNearby && me && <NearbyPanel groupId={conversation.groupId} selfName={me.name} onClose={() => setShowNearby(false)} />}
+
       {!online && (
-        <div className="flex items-center gap-2 bg-amber-500/10 px-4 py-2 text-xs font-medium text-amber-700 dark:text-amber-300">
-          <WifiOff className="h-4 w-4 shrink-0" /> You are offline. Keep typing: messages are saved and sent when you are back online.
+        <div className="flex items-start gap-2 bg-amber-500/10 px-4 py-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+          <WifiOff className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            {nearbyLive
+              ? 'No internet, but nearby phones are connected. Messages reach them directly and sync to everyone when you are back online.'
+              : 'No internet. Messages are saved and sent when you are back online. Use Nearby to chat with phones around you right now.'}
+          </span>
         </div>
       )}
 
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto bg-muted/30 px-3 py-4 sm:px-4" aria-live="polite">
-        {messages.length === 0 && pending.length === 0 && (
-          <p className="mx-auto mt-10 max-w-xs text-center text-sm text-muted-foreground">
-            No messages yet. Say hi and plan the trip.
-          </p>
+        {items.length === 0 && (
+          <p className="mx-auto mt-10 max-w-xs text-center text-sm text-muted-foreground">No messages yet. Say hi and plan the trip.</p>
         )}
-        {messages.map((m, i) => {
-          const day = dayLabel(m.createdAt);
+        {items.map((m) => {
+          const day = dayLabel(m.at);
           const showDay = day !== lastDay;
           lastDay = day;
-          const showName = !m.mine && (i === 0 || messages[i - 1].senderId !== m.senderId || showDay);
+          const showName = !m.mine && (lastSender !== m.senderId || showDay);
+          lastSender = m.mine ? -1 : m.senderId;
           return (
-            <div key={m.id}>
+            <div key={m.key}>
               {showDay && (
                 <div className="my-3 flex justify-center">
                   <span className="rounded-full bg-background px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-sm">{day}</span>
@@ -262,29 +368,25 @@ function ChatRoom({ conversation, onBack }: { conversation: ChatConversation; on
                 <div
                   className={cn(
                     'max-w-[82%] rounded-2xl px-3.5 py-2 text-sm shadow-sm sm:max-w-[70%]',
-                    m.mine ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md bg-background'
+                    m.mine ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md bg-background',
+                    m.state === 'pending' && 'opacity-80'
                   )}
                 >
                   {showName && <p className="mb-0.5 text-xs font-semibold text-primary">{m.senderName}</p>}
                   <p className="whitespace-pre-wrap break-words">{m.content}</p>
                   <p className={cn('mt-0.5 flex items-center justify-end gap-1 text-[10px]', m.mine ? 'text-primary-foreground/70' : 'text-muted-foreground')}>
-                    {timeLabel(m.createdAt)} {m.mine && <Check className="h-3 w-3" />}
+                    {m.state === 'pending' && <Clock className="h-3 w-3" />}
+                    {m.state === 'nearby' && <Radio className="h-3 w-3" />}
+                    {timeLabel(m.at)}
+                    {m.state === 'pending' && (online ? ' · Sending' : nearbyLive ? ' · Sent nearby, will sync' : ' · Waiting for network')}
+                    {m.state === 'nearby' && ' · via nearby'}
+                    {m.mine && m.state === 'sent' && <Check className="h-3 w-3" />}
                   </p>
                 </div>
               </div>
             </div>
           );
         })}
-        {pending.map((p) => (
-          <div key={p.clientId} className="flex justify-end">
-            <div className="max-w-[82%] rounded-2xl rounded-br-md bg-primary/70 px-3.5 py-2 text-sm text-primary-foreground shadow-sm sm:max-w-[70%]">
-              <p className="whitespace-pre-wrap break-words">{p.content}</p>
-              <p className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-primary-foreground/80">
-                <Clock className="h-3 w-3" /> {online ? 'Sending' : 'Waiting for network'}
-              </p>
-            </div>
-          </div>
-        ))}
         <div ref={endRef} />
       </div>
 
@@ -368,7 +470,7 @@ export function ChatPage() {
           <MessageCircle className="h-6 w-6 text-primary" /> Trip Chat
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Plan trips with your friends. Messages you write offline are sent automatically when you reconnect.
+          Plan trips with your friends. No internet? Messages send when you reconnect, and Nearby lets phones chat directly.
         </p>
       </div>
 

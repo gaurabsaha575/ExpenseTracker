@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authApi, userApi } from '@/api/endpoints';
 import { TOKEN_STORAGE_KEYS } from '@/api/client';
@@ -13,6 +14,8 @@ interface AuthContextType {
   refreshUser: () => Promise<void>;
   setUser: React.Dispatch<React.SetStateAction<User | null>>;
 }
+
+const USER_CACHE_KEY = 'spendwise_cached_user';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -30,10 +33,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const me = await userApi.getMe();
       setUser(me);
-    } catch {
-      localStorage.removeItem(TOKEN_STORAGE_KEYS.ACCESS);
-      localStorage.removeItem(TOKEN_STORAGE_KEYS.REFRESH);
-      setUser(null);
+      try {
+        localStorage.setItem(USER_CACHE_KEY, JSON.stringify(me));
+      } catch {
+        /* storage full: not critical */
+      }
+    } catch (err) {
+      const status = isAxiosError(err) ? err.response?.status : undefined;
+      if (status === 401 || status === 403) {
+        // The login really expired: sign out.
+        localStorage.removeItem(TOKEN_STORAGE_KEYS.ACCESS);
+        localStorage.removeItem(TOKEN_STORAGE_KEYS.REFRESH);
+        localStorage.removeItem(USER_CACHE_KEY);
+        setUser(null);
+      } else {
+        // No network, or the server is waking up: stay signed in with the saved profile so the app opens offline.
+        try {
+          const cached = localStorage.getItem(USER_CACHE_KEY);
+          setUser(cached ? (JSON.parse(cached) as User) : null);
+        } catch {
+          setUser(null);
+        }
+      }
     } finally {
       setIsLoading(false);
     }
@@ -70,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     localStorage.removeItem(TOKEN_STORAGE_KEYS.ACCESS);
     localStorage.removeItem(TOKEN_STORAGE_KEYS.REFRESH);
+    localStorage.removeItem(USER_CACHE_KEY);
     setUser(null);
   };
 
