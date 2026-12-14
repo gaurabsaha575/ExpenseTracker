@@ -32,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useInstallApp } from '@/lib/install';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -98,13 +99,9 @@ export function AppLayout() {
   const [searchTerm, setSearchTerm] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<Event | null>(null);
+  const { canPrompt, install } = useInstallApp();
 
   useEffect(() => {
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e);
-    };
     const onOnline = async () => {
       const synced = await syncOfflineExpenses();
       if (synced > 0) {
@@ -113,10 +110,8 @@ export function AppLayout() {
         queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       }
     };
-    window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('online', onOnline);
     return () => {
-      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
       window.removeEventListener('online', onOnline);
     };
   }, [queryClient]);
@@ -222,14 +217,10 @@ export function AppLayout() {
       </div>
 
       <div className="px-2.5 space-y-2">
-        {installPrompt && (!collapsed || isMobile) && (
+        {canPrompt && (!collapsed || isMobile) && (
           <button
             type="button"
-            onClick={async () => {
-              const p = installPrompt as unknown as { prompt: () => Promise<void> };
-              await p.prompt();
-              setInstallPrompt(null);
-            }}
+            onClick={() => void install()}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
           >
             <Download className="h-3.5 w-3.5" /> Install App

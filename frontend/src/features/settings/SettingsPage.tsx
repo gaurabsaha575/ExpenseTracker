@@ -1,4 +1,5 @@
 import { UserIdCard } from '@/components/common/UserIdCard';
+import { InstallAppCard } from '@/components/common/InstallApp';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -90,6 +91,8 @@ export function SettingsPage() {
       </div>
 
       <UserIdCard />
+
+      <InstallAppCard />
 
       <Card>
         <CardHeader>

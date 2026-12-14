@@ -54,3 +54,14 @@
 ## Backend
 - Flyway V5 migration (friendships, group_messages, savings_accounts, savings_transactions).
 - New endpoints: /api/v1/friends, /api/v1/chat, /api/v1/savings (see Swagger).
+
+---
+
+# Update 4: Install SpendWise as a phone app (PWA)
+
+- Proper app icons (192, 512, maskable, Apple touch icon), full manifest with name, colours, home-screen shortcuts
+  (Add expense, Savings, Trip chat, Group splits) and screenshots for the install sheet.
+- Install options: card on the Settings page, dismissible banner on the phone dashboard, and the sidebar button.
+  Android/Chrome/Edge: one-tap Install. iPhone: step-by-step Add to Home Screen. Other browsers: short instructions.
+- Service worker v2: app shell saved for offline use, new versions load automatically, API calls are never cached.
+- Verified in Chromium: no installability errors, app shell opens offline.

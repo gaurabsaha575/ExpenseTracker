@@ -1,3 +1,4 @@
+import './install';
 import { expenseApi, type ExpensePayload } from '@/api/endpoints';
 
 const OFFLINE_QUEUE_KEY = 'spendwise_offline_expenses';
@@ -48,6 +49,6 @@ export async function triggerBudgetPushNotification(title: string, body: string)
     await Notification.requestPermission();
   }
   if (Notification.permission === 'granted') {
-    new Notification(title, { body, icon: '/icon.svg' });
+    new Notification(title, { body, icon: '/icon-192.png' });
   }
 }
